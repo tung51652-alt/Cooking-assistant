@@ -13,38 +13,24 @@ Nó phản ánh kết quả đang có trong repository, không thay thế issue,
 
 ## [Unreleased]
 
+## 2.1.0 — 2026-11-29
+
 ### Added
 
-- Sau khi xác nhận món từ ảnh hoặc danh mục, mở hội thoại CookLens để xem công thức, hỏi cách làm hoặc bắt đầu nấu trên web và Expo.
-  Phiên nấu đã lưu mở lại trong cùng giao diện. [#55](https://github.com/tung51652-alt/Cooking-assistant/issues/55)
-- Chọn món trực tiếp từ danh mục 30 món mà không cần ảnh. [#48](https://github.com/tung51652-alt/Cooking-assistant/issues/48)
-- Người dùng web và Expo có thể nhập API key LLM riêng trong Cài đặt trợ lý; web lưu theo phiên trình duyệt, Expo lưu bằng SecureStore; không tính vào ngân sách server. [#36](https://github.com/tung51652-alt/Cooking-assistant/issues/36) [#71](https://github.com/tung51652-alt/Cooking-assistant/issues/71)
-- Corpus `cooklens-recipes-v3` với 90 công thức cho 30 món, chuẩn hóa định lượng và rà soát nguồn. [#32](https://github.com/tung51652-alt/Cooking-assistant/issues/32) [#60](https://github.com/tung51652-alt/Cooking-assistant/pull/60)
+- Gộp xác nhận món từ ảnh, chọn món trong danh mục và tiếp tục phiên nấu trong màn hình Trợ lý trên web và Expo. [#55](https://github.com/tung51652-alt/Cooking-assistant/issues/55) [#63](https://github.com/tung51652-alt/Cooking-assistant/pull/63)
+- Corpus `cooklens-recipes-v3-1` với 90 công thức cho 30 món, chuẩn hóa định lượng, nguồn và giấy phép. [#60](https://github.com/tung51652-alt/Cooking-assistant/pull/60) [#69](https://github.com/tung51652-alt/Cooking-assistant/issues/69)
+- Hỗ trợ API key riêng trên web và Expo. [#71](https://github.com/tung51652-alt/Cooking-assistant/issues/71)
 
 ### Changed
 
-- Ảnh mờ hoặc có điểm cao nhất dưới 65% không hiện gợi ý; người dùng đổi ảnh hoặc chọn món theo tên. [#37](https://github.com/tung51652-alt/Cooking-assistant/issues/37) [#49](https://github.com/tung51652-alt/Cooking-assistant/issues/49)
-- Làm rõ cài đặt trợ lý, thông báo khi máy chủ chưa bật hỏi đáp và bỏ thuật ngữ kỹ thuật ở gợi ý món, ghi chú nguồn. [#47](https://github.com/tung51652-alt/Cooking-assistant/issues/47) [#51](https://github.com/tung51652-alt/Cooking-assistant/issues/51)
-- Trang đầu Expo chỉ mời tiếp tục khi có phiên nấu đã lưu. [#50](https://github.com/tung51652-alt/Cooking-assistant/issues/50)
-- Trợ lý mặc định dùng Gemini 3.5 Flash-Lite; mỗi câu hỏi chờ tối đa 8 s với một lần thử lại khi timeout, 502/503 hoặc lỗi kết nối. [#68](https://github.com/tung51652-alt/Cooking-assistant/issues/68)
-- Thêm lint/format cho Java, TypeScript và Python; bỏ thư mục khung và cấu hình công cụ không dùng. [#70](https://github.com/tung51652-alt/Cooking-assistant/issues/70)
-- Gộp tài liệu theo chủ đề, viết lại README kèm ảnh giới thiệu; bỏ kế hoạch đã hoàn tất và thư mục ảnh kiểm chứng.
+- Model nhận diện 32 lớp epoch 5 chuyển ảnh món ngoài danh mục và ảnh không phải món ăn sang chọn món thủ công. Thay ngưỡng 65% của #49 trên model mới bằng các ngưỡng hiển thị 7% cho món có thể, 54% cho món gợi ý, 70% cho “Khả năng cao” và 90% cho “Khả năng rất cao”. [#49](https://github.com/tung51652-alt/Cooking-assistant/issues/49) [#67](https://github.com/tung51652-alt/Cooking-assistant/issues/67) [#76](https://github.com/tung51652-alt/Cooking-assistant/pull/76)
+- Dùng Gemini 3.5 Flash-Lite mặc định với hạn 8 giây và một lần thử lại khi timeout, lỗi kết nối hoặc 502/503. [#68](https://github.com/tung51652-alt/Cooking-assistant/issues/68)
+- Thêm lint/format cho Java, TypeScript và Python, cập nhật hướng dẫn cài đặt và cấu hình Trợ lý. [#70](https://github.com/tung51652-alt/Cooking-assistant/issues/70)
 
 ### Fixed
 
+- Cải thiện chọn ảnh, tìm món, xem chi tiết và khôi phục phiên trên web và Android. Hiện ghi công và giấy phép của công thức có nguồn từ pull request. [#30](https://github.com/tung51652-alt/Cooking-assistant/issues/30)–[#54](https://github.com/tung51652-alt/Cooking-assistant/issues/54)
 - Chặn endpoint LLM tùy chỉnh trỏ tới địa chỉ nội bộ. [#66](https://github.com/tung51652-alt/Cooking-assistant/issues/66)
-- Bỏ ghi chú biên tập nội bộ và từ nước ngoài khỏi nội dung công thức (`cooklens-recipes-v3-1`). [#69](https://github.com/tung51652-alt/Cooking-assistant/issues/69)
-- Chấp nhận phản hồi Gemini hợp lệ khi chạm giới hạn token và thử lại một lần khi provider trả 502/503; web hiện lỗi ngay trong hội thoại kèm nút gửi lại. [#28](https://github.com/tung51652-alt/Cooking-assistant/issues/28) [#29](https://github.com/tung51652-alt/Cooking-assistant/issues/29) [#35](https://github.com/tung51652-alt/Cooking-assistant/issues/35)
-- Cuộn về đầu khi mở chi tiết công thức, giữ món đã chọn qua reload và tránh header dính che nội dung. [#33](https://github.com/tung51652-alt/Cooking-assistant/issues/33) [#35](https://github.com/tung51652-alt/Cooking-assistant/issues/35)
-- Sửa lỗi ảnh mờ, nút đổi ảnh bị khuất, focus bàn phím thoát khỏi hộp cấu hình và tìm "pho" không ra Phở. [#45](https://github.com/tung51652-alt/Cooking-assistant/issues/45) [#46](https://github.com/tung51652-alt/Cooking-assistant/issues/46) [#52](https://github.com/tung51652-alt/Cooking-assistant/issues/52)
-- Mở kết quả nhận diện và danh sách công thức từ đầu trang; thêm nút tải lại khi hỏi đáp hết giờ trên Android. [#53](https://github.com/tung51652-alt/Cooking-assistant/issues/53) [#54](https://github.com/tung51652-alt/Cooking-assistant/issues/54)
-- Khi mở lại trợ lý từ chi tiết công thức, tạo phiên nấu mới nếu phiên trước đã kết thúc. [#30](https://github.com/tung51652-alt/Cooking-assistant/issues/30)
-- Rút gọn phần xem trước công thức theo ranh giới từ và thêm dấu chấm lửng. [#34](https://github.com/tung51652-alt/Cooking-assistant/issues/34)
-- Hiển thị ghi công và giấy phép ở các công thức có nguồn là pull request GitHub trên web và Expo Go. [#38](https://github.com/tung51652-alt/Cooking-assistant/issues/38)
-
-### Removed
-
-- Bỏ nút nhắc lại bước nấu trên web và Expo Go. [#31](https://github.com/tung51652-alt/Cooking-assistant/issues/31)
 
 ## 2.0.0 — 2026-11-25
 

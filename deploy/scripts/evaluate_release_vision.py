@@ -19,13 +19,14 @@ from ai.cv.inference.inference import evaluation_transform
 from ai.cv.inference.model import load_model
 
 
-def evaluate(archive, manifest, candidate='2.0.0-rc.2'):
+def evaluate(archive, manifest, candidate='2.1.0'):
     rows = [r for r in csv.DictReader(manifest.open()) if r['split'] == 'Test']
     if len(rows) != 5004 or {int(r['class_index']) for r in rows} != set(range(30)):
         raise ValueError('Expected the fixed 5004-image, 30-class clean test split')
     model = load_model()
-    matrix = [[0] * 30 for _ in range(30)]
-    hits = [0] * 30
+    output_count = len(model.classes)
+    matrix = [[0] * output_count for _ in model.dishes]
+    hits = [0] * len(model.dishes)
     with ZipFile(archive) as data:
         members = {}
         for name in data.namelist():
@@ -48,7 +49,7 @@ def evaluate(archive, manifest, candidate='2.0.0-rc.2'):
                 targets.append(target)
             with torch.inference_mode():
                 probabilities = torch.softmax(model.network(torch.stack(tensors)), dim=1)
-                if probabilities.shape != (len(targets), 30) or not torch.isfinite(probabilities).all():
+                if probabilities.shape != (len(targets), output_count) or not torch.isfinite(probabilities).all():
                     raise ValueError('Invalid model output')
                 predictions = torch.argsort(probabilities, dim=1, descending=True, stable=True)[:, :3].tolist()
             for target, prediction in zip(targets, predictions, strict=True):
@@ -83,7 +84,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', type=Path, required=True)
     parser.add_argument('--manifest', type=Path, required=True)
-    parser.add_argument('--candidate', default='2.0.0-rc.2', help='Version of the image running this evaluation')
+    parser.add_argument('--candidate', default='2.1.0', help='Version of the image running this evaluation')
     args = parser.parse_args()
     result = evaluate(args.archive, args.manifest, args.candidate)
     print(json.dumps(result, ensure_ascii=False, indent=2))

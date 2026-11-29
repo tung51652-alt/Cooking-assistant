@@ -81,7 +81,7 @@ def prepare(config, output):
         'platform': 'linux/amd64',
         'public_api_version': artifact['public_api_version'],
         'taxonomy_version': artifact['taxonomy_version'],
-        'model_version': artifact['vision']['model_version'],
+        'model_version': artifact['vision_candidate']['model_version'],
         'corpus_version': artifact['corpus']['corpus_version'],
         'embedding_version': artifact['embedding']['embedding_version'],
         'images': {name: service['image'] for name, service in config['services'].items()},
@@ -108,7 +108,7 @@ def prepare(config, output):
         'CPU / linux/amd64. Image -> Top-3 -> manual confirmation -> recipes and detail.\n\n'
         'This bundle contains configuration, version metadata and selected notices. '
         'Images must already be built or loaded; Docker Hub publishing and clean registry pull are deferred. '
-        'It is not application release v2.0.0 or native Expo acceptance.\n\n'
+        'Native Expo acceptance is tracked separately from this prerelease.\n\n'
         'CI adds verification.json only after the lifecycle and latency checks succeed. '
         'See candidate.json for the exact image and artifact versions.\n'
     )

@@ -31,12 +31,15 @@ def run(archive, report, out_of_domain=None, bundle=None):
         port = probe.getsockname()[1]
     env = {**os.environ, 'HOST_BIND': '127.0.0.1', 'HOST_PORT': str(port), 'LLM_API_KEY': ''}
     base = f'http://127.0.0.1:{port}'
-    version = '2.0.0-rc.2'
+    version = '2.1.0'
+    artifacts = json.loads((ROOT / 'deploy/artifacts/manifest.json').read_text(encoding='utf-8'))
+    model_version = artifacts['vision_candidate']['model_version']
     compose_path = ROOT / 'compose.yaml'
     if bundle is not None:
         compose_path = (bundle / 'compose.yaml').resolve()
         metadata = json.loads((bundle / 'candidate.json').read_text(encoding='utf-8'))
         version = metadata['application_candidate']
+        model_version = metadata['model_version']
         config = json.loads(compose_path.read_text(encoding='utf-8'))
         if {name: service['image'] for name, service in config['services'].items()} != metadata['images']:
             raise ValueError('Candidate flow must use the Compose that matches its metadata')
@@ -89,7 +92,7 @@ def run(archive, report, out_of_domain=None, bundle=None):
                     assert len(suggestions) == 3
                 else:
                     rejection = prediction['code']
-                    assert rejection in ('IMAGE_BLURRY', 'LOW_CONFIDENCE_PREDICTION'), rejection
+                    assert rejection in ('IMAGE_BLURRY', 'LOW_CONFIDENCE_PREDICTION', 'OTHER_FOOD', 'NON_FOOD'), rejection
                     assert 'predictions' not in prediction
                 dish = labels[index]['normalized_dish']
                 # The chosen dish is sent explicitly, including after a vision rejection.
@@ -115,6 +118,7 @@ def run(archive, report, out_of_domain=None, bundle=None):
         retrieval = evaluate_in_container(container)
         assert retrieval['technical_gate_met']
         browser_env = {**env, 'COOKLENS_REAL_API': '1', 'COOKLENS_REAL_ASSISTANT': '0', 'COOKLENS_BASE_URL': base,
+                       'COOKLENS_VISION_MODEL_VERSION': model_version,
                        'COOKLENS_CAPTURE_BASELINES': '1',
                        'COOKLENS_CAPTURE_DIRECTORY': str(report.resolve().parent / 'phase-7-ui')}
         if out_of_domain:

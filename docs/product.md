@@ -9,7 +9,7 @@ rồi hỏi đáp và nấu theo từng bước với trợ lý.
 
 1. Chụp hoặc chọn ảnh món ăn; nếu đã biết tên món, chọn trực tiếp trong danh mục 30 món.
 2. Xem tối đa ba gợi ý và xác nhận một món.
-   Ảnh mờ hoặc có điểm cao nhất dưới 65% không có gợi ý; người dùng đổi ảnh hoặc chọn món theo tên.
+   Khi ảnh mờ, ngoài danh mục hoặc không có gợi ý, người dùng có thể đổi ảnh hoặc chọn món theo tên.
 3. Màn hình Trợ lý hiện tối đa ba công thức của món đã xác nhận, có thể lọc theo nguyên liệu hoặc cách nấu.
 4. Xem chi tiết công thức, hỏi đáp theo công thức đang chọn hoặc bắt đầu nấu từng bước.
    Phiên nấu được lưu 24 giờ và mở lại được sau khi tải lại trang hoặc mở lại app.
@@ -20,13 +20,13 @@ rồi hỏi đáp và nấu theo từng bước với trợ lý.
 | --- | --- |
 | Web | Responsive desktop/mobile; nhận diện, chọn món, công thức, hỏi đáp và bước nấu |
 | Expo Go | Chụp/chọn ảnh và cùng luồng với web qua API dùng chung |
-| Nhận diện | EfficientNet-B2, 30 lớp món Việt, trả Top-3 kèm confidence |
+| Nhận diện | EfficientNet-B2 epoch 5 với 30 lớp món Việt và hai lớp cho món khác và ảnh không phải món ăn |
 | Công thức | Corpus `cooklens-recipes-v3-1`: 90 công thức cho 30 món, gồm 42 từ Wikibooks, 37 từ nguồn tiếng Việt khác và 11 công thức có nhãn AI |
 | Trợ lý | Hỏi đáp theo công thức đã chọn qua Gemini hoặc key riêng của người dùng; nút bước nấu chạy bằng logic ứng dụng |
 | Triển khai | Một Docker Compose; model, corpus và vector nằm trong image |
 
 Bản phát hành `2.0.0` dùng corpus v1 với 33 công thức và luồng công thức → trợ lý tách màn hình.
-Corpus v3, màn hình Trợ lý gộp, ngưỡng 65%, key riêng và Gemini 3.5 Flash-Lite có trên `develop`, chuẩn bị cho `2.1.0`.
+Phiên bản `2.1.0` dùng corpus v3-1, màn hình Trợ lý gộp và model nhận diện 32 lớp, đồng thời hỗ trợ key riêng và Gemini 3.5 Flash-Lite.
 
 ## Giới hạn
 

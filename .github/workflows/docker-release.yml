@@ -4,7 +4,7 @@ on:
     paths: ['deploy/**', 'compose.yaml', 'ai/cv/Dockerfile', 'backend/**', 'frontend/**', 'mobile/**', 'packages/cooklens-api/**', 'ai/cv/inference/**', 'ai/rag/**', 'data/**', 'docs/deployment.md', '.dockerignore', '.github/workflows/docker-release.yml', '.github/workflows/final-release.yml', '.github/workflows/mobile.yml']
   push:
     branches: [feature/docker-release, codex/phase6-release-ci, develop, main]
-    tags: ['v2.0.0-rc.*']
+    tags: ['v2.1.0-rc.*']
     paths: ['deploy/**', 'compose.yaml', 'ai/cv/Dockerfile', 'docs/deployment.md', '.dockerignore', '.github/workflows/docker-release.yml', '.github/workflows/final-release.yml']
   workflow_dispatch:
     inputs:
@@ -40,7 +40,7 @@ jobs:
           sys.path.insert(0, 'deploy/scripts')
           from registry_release import release_version
           publish = os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF'].startswith('refs/tags/')
-          version = release_version(os.environ['GITHUB_REF_NAME']) if publish else '2.0.0-rc.1'
+          version = release_version(os.environ['GITHUB_REF_NAME']) if publish else '2.1.0-rc.1'
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('publish=' + str(publish).lower() + '\nversion=' + version + '\n')
           PYTHON
@@ -102,7 +102,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python deploy/scripts/fetch_vision_checkpoint.py
+          python deploy/scripts/verify_mvp_inputs.py --checkpoint deploy/artifacts/staging/vision/efficientnet_b2_best.pt
           python deploy/scripts/fetch_embedding_model.py
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
           python -m pip install -r ai/rag/requirements.txt
