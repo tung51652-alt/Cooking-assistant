@@ -77,4 +77,14 @@ npm run export
 Lệnh export chỉ kiểm chứng bundling Android/iOS, không phát hành bundle hoặc native app. Output `dist`, Metro cache và metadata tự sinh không commit/upload làm release. Font Epilogue/Plus Jakarta Sans được đóng gói local; giấy phép tại `notices/`.
 
 Từ root repo, chạy `node --experimental-strip-types --test packages/cooklens-api/client.test.mjs` để kiểm tra contract dùng chung.
-Ma trận Android thật nằm trong [kế hoạch phát hành](../docs/plan/2026-11-27-release-2.1.0.md); kết quả ghi vào [acceptance](../docs/acceptance.md).
+Ma trận Android 10+ qua Expo Go trên thiết bị thật (chưa chạy cho `2.0.0` và `2.1.0`); ghi máy, phiên bản và kết quả vào [acceptance](../docs/acceptance.md):
+
+| Ca | Kỳ vọng |
+| --- | --- |
+| Ảnh → công thức → hỏi đáp → bắt đầu → bước tiếp/trước → kết thúc | Đúng công thức và số bước, kết thúc rõ ràng |
+| Chọn món theo tên khi ảnh bị từ chối | Vào được Trợ lý với đúng món |
+| Nhấn nhanh hoặc mất phản hồi | Một thao tác; retry giữ operation ID |
+| Back hoặc chuyển nền khi đang tải | Bỏ response cũ, khi trở lại chỉ đọc trạng thái |
+| Đóng và mở lại Expo Go | Khôi phục phiên đã lưu |
+| Mất mạng, 409, 404, 410 | Thử lại, tải lại trạng thái hoặc tạo phiên mới phù hợp |
+| Chữ lớn, TalkBack, safe area, quyền camera, HEIC | Điều khiển dễ dùng, luồng ảnh giữ hành vi |

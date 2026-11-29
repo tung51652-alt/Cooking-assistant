@@ -4,7 +4,7 @@ Thư mục chỉ giữ công việc đang mở. Khi xong, ghi kết quả vào [
 
 | Kế hoạch | Trạng thái |
 | --- | --- |
-| [Phát hành 2.1.0](2026-11-27-release-2.1.0.md) | Đang mở, PR [#64](https://github.com/tung51652-alt/Cooking-assistant/pull/64) |
+| [Dữ liệu và huấn luyện vision #67](2026-11-27-issue-67-vision-pilot.md) | Tài liệu tái huấn luyện model 32 lớp |
 
 ## Quy ước
 

@@ -2,16 +2,29 @@
 
 ## Trạng thái phát hành
 
-[`v2.0.0`](https://github.com/tung51652-alt/Cooking-assistant/releases/tag/v2.0.0) phát hành ngày 2026-11-25, Linux amd64/CPU.
-Bản này phát hành theo yêu cầu người dùng trước khi nghiệm thu thủ công đầy đủ (`release_acceptance_complete=false`).
+[`v2.1.0`](https://github.com/tung51652-alt/Cooking-assistant/releases/tag/v2.1.0) phát hành ngày 2026-11-29 từ commit `main` `ad15482`, Linux amd64/CPU.
+Bốn image `2.1.0` được promote nguyên digest từ candidate `2.1.0-rc.1`, không build lại.
+Như [`v2.0.0`](https://github.com/tung51652-alt/Cooking-assistant/releases/tag/v2.0.0) (2026-11-25), bản này phát hành theo chế độ giới hạn đã biết (`release_acceptance_complete=false`).
 Các mục hoãn: Android thật, đủ 50 câu đánh giá trợ lý trên cùng candidate và human review chất lượng câu trả lời.
 Kiểm tra tự động, digest và pull ẩn danh vẫn bắt buộc và đã qua; `candidate.json` và `verification.json` trong gói ghi số đo của bộ phát hành.
 
-`develop` đang chuẩn bị `2.1.0` qua [PR #64](https://github.com/tung51652-alt/Cooking-assistant/pull/64); việc còn mở ở [kế hoạch](plan/README.md).
+## Candidate 2.1.0-rc.1
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| CV epoch 5, 5.004 ảnh/30 món | Top-1 87,11%; Top-3 95,66%; Macro F1 0,8755 |
+| Retrieval `cooklens-recipes-v3-1`, 259 query/30 món | Hit@1 93,05%; Hit@3 100%; MRR 0,9646; không sai món; 80 holdout tương phản đạt Hit@1 95% |
+| Luồng ảnh đại diện | 30/30 luồng qua; Top-3 đúng ở 28/30 ảnh; không ảnh nào bị từ chối |
+| Browser thật | 10/10 ca desktop/mobile, 4 ca cần ảnh ngoài bị bỏ qua |
+| Runtime, 100 mẫu/API | P95 vision 0,072 s; search 0,075 s; cold start 28,65 s |
+| Pull ẩn danh | 38,5 s; Compose độc lập không mount source |
+
+Trợ lý không key và offline, khởi động lại phiên, backup/restore volume, upgrade/rollback từ `2.0.0`, ảnh lỗi, upload quá lớn, món ngoài danh mục và recipe không tồn tại đều qua.
+Peak RAM: vision 349 MiB, recipes 610 MiB, backend 214 MiB, qdrant 35 MiB, frontend 7 MiB.
 
 ## Nhận diện và tra công thức
 
-Đo trên candidate `2.0.0-rc.2`; checkpoint vision và embedding không đổi ở `2.0.0`.
+Bản `2.0.0`, đo trên candidate `2.0.0-rc.2` với checkpoint 30 lớp.
 
 | Hạng mục | Kết quả |
 | --- | --- |
