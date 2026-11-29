@@ -172,8 +172,8 @@ class AssistantEvaluationTests(unittest.TestCase):
         evaluation.summarize(report, self.reviews(report))
         with self.assertRaises(ValueError):
             evaluation.release_metrics(report, 'nvidia', 'reported-model')
-        report['candidate_identity'] = {'tag': 'v2.0.0-rc.3', 'source_sha': 'a' * 40,
-                                        'digests': {'trantung2006/cooklens-backend:2.0.0-rc.3': 'sha256:' + 'b' * 64}}
+        report['candidate_identity'] = {'tag': 'v2.1.0-rc.3', 'source_sha': 'a' * 40,
+                                        'digests': {'trantung2006/cooklens-backend:2.1.0-rc.3': 'sha256:' + 'b' * 64}}
         summary = evaluation.release_metrics(report, 'nvidia', 'reported-model')
         self.assertEqual(summary['model_selector'], 'fixture-model')
         self.assertEqual(summary['model'], 'reported-model')

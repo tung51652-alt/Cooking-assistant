@@ -1,5 +1,9 @@
 # CookLens vision checkpoint v1
 
+CookLens 2.1.0 packages the EfficientNet-B2 epoch 5 checkpoint with 32 classes, including `other_food` and `non_food`. Its source metadata is under `vision_candidate` in `deploy/artifacts/manifest.json`. See [PR #76](https://github.com/tung51652-alt/Cooking-assistant/pull/76) for the checkpoint and evaluation.
+
+## Checkpoint history
+
 - File: `efficientnet_b2_best.pt`; 31,434,209 bytes.
 - Trainer: Phạm Hoàng Minh, as confirmed by the project owner on 2026-10-19.
 - Architecture: torchvision EfficientNet-B2; 30 classes; input 288×288; fine-tune epoch 10. Ordered labels, transforms and reported metrics are in `deploy/artifacts/manifest.json`.

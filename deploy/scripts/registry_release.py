@@ -22,14 +22,14 @@ ASSISTANT_SMOKE = ('assistant_without_key_and_offline', 'assistant_session_resta
 
 
 def release_version(tag):
-    if not re.fullmatch(r'v2\.0\.0-rc\.[1-9][0-9]*', tag):
-        raise ValueError('Expected a v2.0.0-rc.N prerelease tag')
+    if not re.fullmatch(r'v2\.1\.0-rc\.[1-9][0-9]*', tag):
+        raise ValueError('Expected a v2.1.0-rc.N prerelease tag')
     return tag[1:]
 
 
 def registry_images(config, *, allow_final=False):
     config, version = candidate_config(config)
-    if not (allow_final and version == '2.0.0'):
+    if not (allow_final and version == '2.1.0'):
         release_version('v' + version)
     for name in (*APPS, 'recipe-init'):
         app = 'recipes' if name == 'recipe-init' else name
@@ -148,7 +148,7 @@ def metric(data, field, lo, hi):
 
 def valid_identity(identity):
     return (isinstance(identity, dict) and set(identity) == {'tag', 'source_sha', 'digests'}
-            and re.fullmatch(r'v2\.0\.0-rc\.[1-9][0-9]*', str(identity['tag'])) is not None
+            and re.fullmatch(r'v2\.1\.0-rc\.[1-9][0-9]*', str(identity['tag'])) is not None
             and re.fullmatch(r'[0-9a-f]{40}', str(identity['source_sha'])) is not None
             and isinstance(identity['digests'], dict) and bool(identity['digests'])
             and all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/:-]+', image)

@@ -8,7 +8,7 @@
   <a href="https://github.com/tung51652-alt/Cooking-assistant/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/tung51652-alt/Cooking-assistant?label=release&color=c44b1b"></a>
   <img alt="Docker Compose" src="https://img.shields.io/badge/run-docker%20compose-2496ED?logo=docker&logoColor=white">
   <img alt="Món hỗ trợ" src="https://img.shields.io/badge/m%C3%B3n%20Vi%E1%BB%87t-30-2e7d32">
-  <img alt="CV Top-3" src="https://img.shields.io/badge/CV%20Top--3-96%2C08%25-6a1b9a">
+  <img alt="CV Top-3" src="https://img.shields.io/badge/CV%20Top--3-95%2C66%25-6a1b9a">
   <img alt="Nền tảng" src="https://img.shields.io/badge/web%20%2B%20Expo%20Go-responsive-ef6c00">
 </p>
 
@@ -35,7 +35,7 @@
 Người nấu ăn thường gặp một món ngon qua ảnh nhưng không biết tên món hoặc cách làm.
 CookLens giải quyết bài toán theo ba bước, mỗi bước có kiểm soát rõ ràng:
 
-1. **Nhận diện** — mô hình EfficientNet-B2 gợi ý ba món trong danh mục 30 món Việt; ảnh mờ hoặc không đủ tin cậy bị từ chối thay vì đoán bừa.
+1. **Nhận diện** — mô hình EfficientNet-B2 32 lớp gợi ý tối đa ba món trong danh mục 30 món Việt và chuyển ảnh món ngoài danh mục hoặc ảnh không phải món ăn sang bước chọn món thủ công.
 2. **Xác nhận và tra cứu** — người dùng luôn xác nhận món; hệ thống tìm công thức bằng tìm kiếm ngữ nghĩa chỉ trong món đã xác nhận, kèm nguồn và giấy phép.
 3. **Trợ lý nấu ăn** — hỏi đáp dựa trên công thức đang chọn qua LLM (mặc định Gemini 3.5 Flash-Lite) và điều khiển từng bước nấu bằng logic ứng dụng; phiên được lưu để quay lại sau.
 
@@ -45,7 +45,7 @@ Nguyên tắc thiết kế: không bịa dữ liệu (thiếu thì để trống
 
 | Nhóm | Chức năng |
 | --- | --- |
-| 📷 Nhận diện ảnh | Top-3 kèm độ tin cậy; chặn ảnh mờ và ảnh có điểm cao nhất dưới 65%; chọn món theo tên khi không có ảnh |
+| 📷 Nhận diện ảnh | Hiện món gợi ý hoặc món có thể theo điểm nhận diện. Người dùng có thể chọn món theo tên khi ảnh mờ, không có gợi ý hoặc không có ảnh |
 | 📚 Công thức | 90 công thức tiếng Việt cho 30 món; tối đa ba kết quả, lọc theo nguyên liệu hoặc cách nấu; ghi rõ nguồn, giấy phép và công thức do AI biên soạn |
 | 💬 Trợ lý | Hỏi đáp theo công thức và bước hiện tại; phân biệt dữ kiện công thức với gợi ý thêm; người dùng có thể dùng API key riêng trên web và Expo |
 | 👩‍🍳 Nấu từng bước | Bắt đầu, bước tiếp/trước, kết thúc; tiến độ và hội thoại khôi phục sau khi tải lại trang hoặc khởi động lại server |
@@ -108,10 +108,10 @@ Chi tiết ở [kiến trúc](docs/architecture.md) và [API contract](docs/cont
 
 | Hạng mục | Tập đánh giá | Kết quả |
 | --- | --- | --- |
-| Nhận diện | 5.004 ảnh test, 30 lớp | Top-3 **96,08%** · Top-1 87,57% · Macro F1 0,877 |
+| Nhận diện epoch 5 | 5.004 ảnh test thuộc 30 món | Top-3 **95,66%** · Top-1 87,11% · Macro F1 0,8755 |
 | Tìm công thức (corpus v3) | 259 truy vấn, 30 món | Hit@1 **93,05%** · Hit@3 100% · MRR 0,965 · không lẫn món |
 | Độ trễ API | 100 mẫu/API, CPU | P95 nhận diện 0,16 s · tìm kiếm 0,09 s |
-| Ngưỡng 65% | 240 ảnh món, 14 ảnh ngoài danh mục | Chặn 14/14 ảnh ngoài danh mục, 73,8% ảnh món có gợi ý đúng |
+| Hai lớp ngoài danh mục | Tập held-out | Nhận đúng 17/33 ảnh món khác và 64/66 ảnh không phải món ăn |
 | Trợ lý (Gemini 3.5 Flash-Lite) | 50 câu cố định | 50/50 đúng trạng thái · p95 1,51 s · output TB 59 token |
 
 Cách đo, cấu hình máy và giới hạn diễn giải ở [nghiệm thu](docs/acceptance.md).
@@ -120,15 +120,17 @@ Cách đo, cấu hình máy và giới hạn diễn giải ở [nghiệm thu](do
 
 Yêu cầu: Docker chạy Linux containers, Compose ≥ 2.24.4. Không cần cài Python, Java hay Node.
 
+Chạy các lệnh sau khi tag và bộ image `2.1.0` có trên [trang phát hành](https://github.com/tung51652-alt/Cooking-assistant/releases).
+
 ```sh
-git clone https://github.com/tung51652-alt/Cooking-assistant.git
+git clone --branch v2.1.0 https://github.com/tung51652-alt/Cooking-assistant.git
 cd Cooking-assistant
 cp .env.example .env        # tùy chọn: điền LLM_API_KEY để bật hỏi đáp
 docker compose up -d --wait
 ```
 
 Mở **http://localhost:8080/**.
-Lần đầu Docker tải image (đã gồm model và dữ liệu) rồi nạp chỉ mục công thức.
+Lần đầu Docker tải các image CookLens tag `2.1.0` (đã gồm model và dữ liệu) rồi nạp chỉ mục công thức. Có thể tải trước bằng `docker compose pull`.
 
 - **Hỏi đáp:** điền Google AI Studio key vào `LLM_API_KEY` trong `.env`, rồi `docker compose up -d --force-recreate backend`.
   Thiếu key, nhận diện, công thức và nút bước nấu vẫn hoạt động.
@@ -170,7 +172,7 @@ Quy ước làm việc và Git ở [WORKFLOW](docs/WORKFLOW.md).
 ## Giới hạn
 
 - Chỉ nhận diện 30 món; ảnh nhiều món hoặc ngoài danh mục có thể bị từ chối hoặc gợi ý sai, người dùng luôn là người xác nhận.
-- Ngưỡng 65% đôi khi chặn cả ảnh món hợp lệ; khi đó chọn món theo tên.
+- Model có thể chuyển ảnh món hợp lệ sang bước chọn món theo tên.
 - Gemini có thể bị giới hạn tần suất hoặc phản hồi chậm (mỗi câu chờ tối đa 8 s); trợ lý không thay thế tư vấn dị ứng hay an toàn thực phẩm.
 - Android thật, iOS và đánh giá chất lượng câu trả lời bởi người chưa được nghiệm thu đầy đủ.
 

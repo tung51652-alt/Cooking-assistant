@@ -52,7 +52,7 @@ jobs:
               raise SystemExit('Invalid accepted run ID')
           run = api('actions/runs/' + run_id)
           known = os.environ['RELEASE_MODE'] == 'known-limitations'
-          if known and not re.fullmatch(r'v2\.0\.0-rc\.[1-9][0-9]*', run['head_branch']):
+          if known and not re.fullmatch(r'v2\.1\.0-rc\.[1-9][0-9]*', run['head_branch']):
               raise SystemExit('Known-limitations release requires a tagged candidate run')
           source = run['head_sha']
           resume = os.environ['RESUME_IMAGES'] == 'true'
@@ -73,8 +73,8 @@ jobs:
               raise SystemExit('Expected a successful acceptance/publishing job on the exact main source')
           if api('git/ref/heads/main')['object']['sha'] != os.environ['GITHUB_SHA']:
               raise SystemExit('Main moved; repeat acceptance for the new source')
-          refs = api('git/matching-refs/tags/v2.0.0')
-          if any(r['ref'] == 'refs/tags/v2.0.0' for r in refs):
+          refs = api('git/matching-refs/tags/v2.1.0')
+          if any(r['ref'] == 'refs/tags/v2.1.0' for r in refs):
               raise SystemExit('Final tag already exists; never overwrite a published version')
           PY
       - uses: actions/download-artifact@v4
@@ -120,20 +120,23 @@ jobs:
           import xml.etree.ElementTree as ET
           from pathlib import Path
           sys.path.insert(0, 'deploy/scripts')
+          from final_release import VERSION
           from prepare_candidate_bundle import candidate_config
           source, _ = candidate_config(json.loads((Path(os.environ['RUNNER_TEMP']) / 'source-compose.json').read_text()))
           final = json.loads((Path(os.environ['BUNDLE']) / 'compose.yaml').read_text())
           if source != final:
               raise SystemExit('Pin final defaults in the release PR before building and accepting its candidate')
           pom = ET.parse('backend/pom.xml').getroot()
-          if pom.find('{http://maven.apache.org/POM/4.0.0}version').text != '2.0.0':
+          if pom.find('{http://maven.apache.org/POM/4.0.0}version').text != VERSION:
               raise SystemExit('Backend artifact version must match the final release')
           for app in ('frontend', 'mobile'):
               package = json.loads(Path(app, 'package.json').read_text())
               lock = json.loads(Path(app, 'package-lock.json').read_text())
-              if any(version != '2.0.0' for version in (package['version'], lock['version'], lock['packages']['']['version'])):
+              if any(version != VERSION for version in (package['version'], lock['version'], lock['packages']['']['version'])):
                   raise SystemExit('Application and lockfile versions must match the final release')
-          if json.loads(Path('mobile/app.json').read_text())['expo']['version'] != '2.0.0':
+          if json.loads(Path('packages/cooklens-api/package.json').read_text())['version'] != VERSION:
+              raise SystemExit('Shared API package version must match the final release')
+          if json.loads(Path('mobile/app.json').read_text())['expo']['version'] != VERSION:
               raise SystemExit('Expo app version must match the final release')
           PY
       - uses: docker/login-action@v3
@@ -149,13 +152,13 @@ jobs:
       - name: Verify the final download using anonymous pulls and fresh volumes
         run: python deploy/scripts/smoke_release_stack.py --pull-registry --assistant --compose "$BUNDLE/compose.yaml" --samples 100 --report "$BUNDLE/verification.json"
       - name: Package the verified final download
-        run: python deploy/scripts/final_release.py package --accepted "$ACCEPTED" --source-sha "$SOURCE_SHA" --bundle "$BUNDLE" --archive /tmp/cooklens-2.0.0.tar.gz
+        run: python deploy/scripts/final_release.py package --accepted "$ACCEPTED" --source-sha "$SOURCE_SHA" --bundle "$BUNDLE" --archive /tmp/cooklens-2.1.0.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: cooklens-final-download
-          path: /tmp/cooklens-2.0.0.tar.gz
+          path: /tmp/cooklens-2.1.0.tar.gz
           if-no-files-found: error
       - name: Create the immutable final source tag and publish the release
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/v2.0.0 -f sha="$SOURCE_SHA" >/dev/null
-          gh release create v2.0.0 /tmp/cooklens-2.0.0.tar.gz --verify-tag --latest --title 'CookLens 2.0.0' --notes-file "$BUNDLE/RELEASE_NOTES.md"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/v2.1.0 -f sha="$SOURCE_SHA" >/dev/null
+          gh release create v2.1.0 /tmp/cooklens-2.1.0.tar.gz --verify-tag --latest --title 'CookLens 2.1.0' --notes-file "$BUNDLE/RELEASE_NOTES.md"

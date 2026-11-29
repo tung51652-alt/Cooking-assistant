@@ -177,7 +177,7 @@ def run(report_path, compose_path=ROOT / 'compose.yaml', samples=10, pull_regist
                 command(['git', 'diff', '--exit-code', '--', 'frontend/src/generated/api.d.ts'], cwd=ROOT, env=env)
             expected = json.loads((ROOT / 'deploy/artifacts/manifest.json').read_text())
             health = api('/api/health')
-            assert health['dependencies']['vision']['model_version'] == expected['vision']['model_version']
+            assert health['dependencies']['vision']['model_version'] == expected['vision_candidate']['model_version']
             assert health['dependencies']['vision']['taxonomy_version'] == expected['taxonomy_version']
             assert health['dependencies']['recipes']['taxonomy_version'] == expected['taxonomy_version']
             assert health['dependencies']['recipes']['corpus_version'] == expected['corpus']['corpus_version']

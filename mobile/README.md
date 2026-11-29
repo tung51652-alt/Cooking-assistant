@@ -50,7 +50,7 @@ Chỉ đưa base URL công khai vào `EXPO_PUBLIC_*`. Giữ `LLM_API_KEY` riêng
 
 ## Phiên hướng dẫn nấu trên Android
 
-Luồng này dùng gateway từ ứng viên chứa API phiên và hỏi đáp. `2.0.0-rc.2` phục vụ luồng ảnh/công thức.
+Luồng này dùng gateway CookLens `2.1.0` có API phiên nấu và hỏi đáp.
 Trong trang chi tiết, chọn **Hướng dẫn nấu**. Gửi câu hỏi về công thức hoặc chọn **Bắt đầu nấu** rồi dùng các nút bước tiếp, bước trước và kết thúc.
 Chọn **Tiếp tục phiên nấu** ở màn hình đầu để đọc phiên đã lưu của gateway đang cấu hình.
 Nếu phiên đã hết hạn, mở lại công thức để tạo phiên mới.
