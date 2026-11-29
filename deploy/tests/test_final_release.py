@@ -73,8 +73,9 @@ class FinalReleaseTests(unittest.TestCase):
             final_release.package(self.root,self.bundle,self.archive,self.source)
 
     def test_previous_release_exception_does_not_apply_to_current_release(self):
-        previous_policy = final_release.ROOT / 'deploy/artifacts/mvp-release-policy.json'
-        (self.root / 'release-policy.json').write_bytes(previous_policy.read_bytes())
+        previous_policy = final_release.read(final_release.ROOT / 'deploy/artifacts/mvp-release-policy.json')
+        previous_policy['application_version'] = '2.0.0'
+        (self.root / 'release-policy.json').write_text(json.dumps(previous_policy))
         with self.assertRaisesRegex(ValueError, 'committed user decision'):
             final_release.accepted(self.root, self.source)
 

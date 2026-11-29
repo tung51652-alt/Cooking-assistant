@@ -116,7 +116,7 @@ Hồ sơ nghiệm thu đầy đủ (`acceptance_summary`) gồm `identity`, `ass
 | `reviewed` | Người review xác nhận tổng hợp, gồm rubric nội dung đã chấm |
 
 Ngoại lệ `release_mode=known-limitations` dùng quyết định đã ghi cho đúng phiên bản trong `deploy/artifacts/mvp-release-policy.json`.
-Quyết định hiện có dành cho `2.0.0` và giữ `release_acceptance_complete=false` trong gói của phiên bản đó.
+Quyết định hiện có dành cho `2.1.0` (trước đó `2.0.0`), hoãn Android thật, 50 câu trợ lý trên candidate và human review, nên gói giữ `release_acceptance_complete=false`.
 
 Nếu lỗi sau khi đã promote một phần, giữ các tag đã tạo và điều tra; không xóa/ghi đè tag.
 Khi cả bộ image đã promote đúng digest nhưng smoke/publish bị gián đoạn, dispatch lại với `resume_promoted_images=true`;
