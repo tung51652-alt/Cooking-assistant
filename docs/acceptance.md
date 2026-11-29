@@ -2,7 +2,7 @@
 
 ## Trạng thái phát hành
 
-[`v2.1.0`](https://github.com/tung51652-alt/Cooking-assistant/releases/tag/v2.1.0) phát hành ngày 2026-11-29 từ commit `main` `ad15482`, Linux amd64/CPU.
+[`v2.1.0`](https://github.com/tung51652-alt/Cooking-assistant/releases/tag/v2.1.0) phát hành ngày 2026-11-29 từ `main`, Linux amd64/CPU.
 Bốn image `2.1.0` được promote nguyên digest từ candidate `2.1.0-rc.1`, không build lại.
 Như [`v2.0.0`](https://github.com/tung51652-alt/Cooking-assistant/releases/tag/v2.0.0) (2026-11-25), bản này phát hành theo chế độ giới hạn đã biết (`release_acceptance_complete=false`).
 Các mục hoãn: Android thật, đủ 50 câu đánh giá trợ lý trên cùng candidate và human review chất lượng câu trả lời.
