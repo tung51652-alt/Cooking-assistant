@@ -1,5 +1,6 @@
 {
   "mode": "known-limitations",
+  "application_version": "2.0.0",
   "authorized_on": "2026-11-25",
   "decision": "User requested immediate MVP release followed by user-journey testing and GitHub issues.",
   "deferred_checks": [

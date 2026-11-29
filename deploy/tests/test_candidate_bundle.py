@@ -14,7 +14,7 @@ from smoke_release_stack import latency_summary, sample_count
 
 
 def compose():
-    services = {name: {'image': f'cooklens-{name}:2.0.0-rc.1'}
+    services = {name: {'image': f'cooklens-{name}:2.1.0-rc.1'}
                 for name in ('vision', 'recipes', 'backend', 'frontend')}
     services['recipe-init'] = {'image': services['recipes']['image']}
     services['qdrant'] = {'image': 'qdrant/qdrant:v1.19.2',
@@ -44,7 +44,7 @@ class CandidateBundleTests(unittest.TestCase):
         snapshot = deepcopy(original)
         config, version = candidate_config(original)
         self.assertEqual(original, snapshot)
-        self.assertEqual(version, '2.0.0-rc.1')
+        self.assertEqual(version, '2.1.0-rc.1')
         self.assertEqual(config['services']['frontend']['ports'][0]['published'], '${HOST_PORT:-8080}')
         self.assertEqual(config['services']['frontend']['ports'][0]['host_ip'], '${HOST_BIND:-127.0.0.1}')
         self.assertEqual(candidate_config(config), (config, version))
@@ -58,10 +58,10 @@ class CandidateBundleTests(unittest.TestCase):
             lambda c: c['services']['vision'].update(ports=[{'target': 8000}]),
             lambda c: c['services']['frontend']['ports'][0].update(host_ip='0.0.0.0'),
             lambda c: c['services']['backend'].update(image='cooklens-backend:latest'),
-            lambda c: c['services']['backend'].update(image='cooklens-backend:2.0.0'),
-            lambda c: c['services']['backend'].update(image='cooklens-vision:2.0.0-rc.1'),
+            lambda c: c['services']['backend'].update(image='cooklens-backend:2.1.0'),
+            lambda c: c['services']['backend'].update(image='cooklens-vision:2.1.0-rc.1'),
             lambda c: c['services']['qdrant'].update(image='other/qdrant:v1.19.2'),
-            lambda c: c['services']['recipe-init'].update(image='other-recipes:2.0.0-rc.1'),
+            lambda c: c['services']['recipe-init'].update(image='other-recipes:2.1.0-rc.1'),
             lambda c: c['volumes']['recipe-index'].update(external=True),
             lambda c: c.update(secrets={'local-file': {'file': '/private/token'}}),
         ]
@@ -93,7 +93,9 @@ class CandidateBundleTests(unittest.TestCase):
             self.assertFalse((output / 'verification.json').exists())
             self.assertEqual(len(list((output / 'notices').iterdir())), 10)
             self.assertTrue((output / 'notices/AUTHORSHIP.md').is_file())
-            self.assertEqual(metadata['application_candidate'], '2.0.0-rc.1')
+            self.assertEqual(metadata['application_candidate'], '2.1.0-rc.1')
+            artifact = json.loads((ROOT / 'deploy/artifacts/manifest.json').read_text(encoding='utf-8'))
+            self.assertEqual(metadata['model_version'], artifact['vision_candidate']['model_version'])
             for path in output.rglob('*.md'):
                 for link in re.findall(r'\[[^\]]+\]\(([^)]+)\)', path.read_text(encoding='utf-8')):
                     if '://' not in link and not link.startswith('#'):

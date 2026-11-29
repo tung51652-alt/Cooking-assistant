@@ -25,7 +25,7 @@ def registry_config():
     config = compose()
     for service in config['services'].values():
         if service['image'].startswith('cooklens-'):
-            service['image'] = 'trantung2006/' + service['image'].replace('2.0.0-rc.1', '2.0.0-rc.2')
+            service['image'] = 'trantung2006/' + service['image'].replace('2.1.0-rc.1', '2.1.0-rc.2')
     return config
 
 
@@ -73,8 +73,8 @@ class RegistryReleaseTests(unittest.TestCase):
         config=registry_config()
         for service in config['services'].values():
             if 'cooklens-' in service['image']:
-                service['image']=service['image'].replace('2.0.0-rc.2','2.0.0')
-        self.assertEqual(registry_images(config,allow_final=True)[1],'2.0.0')
+                service['image']=service['image'].replace('2.1.0-rc.2','2.1.0')
+        self.assertEqual(registry_images(config,allow_final=True)[1],'2.1.0')
         with self.assertRaises(ValueError):
             registry_images(config)
         with self.assertRaises(ValueError):
@@ -96,13 +96,13 @@ class RegistryReleaseTests(unittest.TestCase):
                 confirm_registry_identity(pulled)
 
     def test_release_tags_and_registry_namespace_are_restricted(self):
-        self.assertEqual(release_version('v2.0.0-rc.2'), '2.0.0-rc.2')
-        for tag in ('v2.0.0', 'latest', 'v2.0.0-rc.0', 'v3.0.0-rc.1', 'v2.0.0-rc.2/extra'):
+        self.assertEqual(release_version('v2.1.0-rc.2'), '2.1.0-rc.2')
+        for tag in ('v2.1.0', 'latest', 'v2.1.0-rc.0', 'v2.0.0-rc.2', 'v3.0.0-rc.1', 'v2.1.0-rc.2/extra'):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 release_version(tag)
         config = registry_config()
-        self.assertEqual(registry_images(config)[1], '2.0.0-rc.2')
-        config['services']['backend']['image'] = 'other/cooklens-backend:2.0.0-rc.2'
+        self.assertEqual(registry_images(config)[1], '2.1.0-rc.2')
+        config['services']['backend']['image'] = 'other/cooklens-backend:2.1.0-rc.2'
         with self.assertRaises(ValueError):
             registry_images(config)
 
@@ -124,13 +124,13 @@ class RegistryReleaseTests(unittest.TestCase):
                 {'registry_pull_verified': False}, {'artifact_versions_match': False},
                 {'dependency_stop_recovery': False}, {'warm_sequential_samples': 10},
                 {'vision_p95_seconds': None}, {'search_p95_seconds': 4},
-                {'application_candidate': '2.0.0-rc.1'}, {'images': {}},
+                {'application_candidate': '2.1.0-rc.1'}, {'images': {}},
             ]
             for changeset in changes:
                 with self.subTest(fields=list(changeset)), self.assertRaises(ValueError):
                     verified_metadata(config, metadata, {**valid, **changeset})
             updated, version = verified_metadata(config, metadata, valid)
-            self.assertEqual(version, '2.0.0-rc.2')
+            self.assertEqual(version, '2.1.0-rc.2')
             self.assertTrue(updated['registry_published'])
             self.assertFalse(updated['release_acceptance_complete'])
             self.assertFalse(metadata['registry_published'])
@@ -141,7 +141,7 @@ class RegistryReleaseTests(unittest.TestCase):
             prepare(registry_config(), output)
             metadata = json.loads((output / 'candidate.json').read_text())
             (output / 'verification.json').write_text(json.dumps(report(metadata)))
-            archive = Path(tmp) / 'cooklens-2.0.0-rc.2.tar.gz'
+            archive = Path(tmp) / 'cooklens-2.1.0-rc.2.tar.gz'
             package(output, archive, **evidence(metadata))
             with tarfile.open(archive) as source:
                 names = source.getnames()

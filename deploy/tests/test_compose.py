@@ -35,8 +35,17 @@ class ComposeTests(unittest.TestCase):
             self.assertTrue(all(v['type'] == 'volume' for v in service.get('volumes', [])))
             if name != 'qdrant':
                 app = 'recipes' if name == 'recipe-init' else name
-                self.assertEqual(service['image'], f'trantung2006/cooklens-{app}:2.0.0')
+                self.assertEqual(service['image'], f'trantung2006/cooklens-{app}:2.1.0')
         self.assertEqual(config['volumes']['recipe-index']['name'], 'cooklens_recipe-index')
+
+    def test_rollback_selects_previous_images_and_preserves_volume_names(self):
+        current = self.config()
+        previous = self.config(COOKLENS_IMAGE_TAG='2.0.0')
+        for name, service in current['services'].items():
+            if name != 'qdrant':
+                self.assertEqual(previous['services'][name]['image'],
+                                 service['image'].rsplit(':', 1)[0] + ':2.0.0')
+        self.assertEqual(previous['volumes'], current['volumes'])
 
     def test_frontend_waits_for_ai_and_index(self):
         services = self.config()['services']

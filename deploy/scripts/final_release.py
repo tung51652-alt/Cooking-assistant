@@ -21,7 +21,7 @@ from registry_release import (
     verified_metadata,
 )
 
-VERSION = '2.0.0'
+VERSION = '2.1.0'
 
 
 def read(path):
@@ -38,7 +38,8 @@ def accepted(root, source_sha):
     if policy_path.exists():
         policy = read(policy_path)
         approved = read(ROOT / 'deploy/artifacts/mvp-release-policy.json')
-        if policy != approved or policy.get('mode') != 'known-limitations':
+        if (policy != approved or policy.get('mode') != 'known-limitations'
+                or policy.get('application_version') != VERSION):
             raise ValueError('Release exceptions must match the committed user decision')
         summary = automated_acceptance(metadata, identity, read(root / 'vision.json'), read(root / 'flow.json'))
         if identity['source_sha'] != source_sha or not all(report.get(k) is True for k in ASSISTANT_SMOKE):
@@ -138,7 +139,7 @@ def prepare(root, output, source_sha):
     (output / 'candidate.json').write_text(json.dumps(metadata, indent=2) + '\n')
     (output / '.env.example').write_text(example_environment(metadata))
     (output / 'RELEASE_NOTES.md').write_text(
-        '# CookLens 2.0.0\n\n'
+        f'# CookLens {VERSION}\n\n'
         'Photo recognition, confirmed recipes and an interactive cooking assistant on web and Expo Go Android.\n'
         'CPU / linux/amd64. Final images retain the accepted candidate manifests; no rebuild.\n\n'
         'Copy .env.example to .env and configure the accepted provider endpoint and your own key.\n'

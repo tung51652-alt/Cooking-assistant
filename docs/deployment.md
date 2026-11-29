@@ -6,13 +6,14 @@ Cần Docker Engine/Desktop chạy Linux containers, Compose ≥2.24.4.
 Bộ image đã kiểm chứng trên Linux amd64/CPU; ARM chưa được kiểm chứng.
 Một project `cooklens` gồm frontend, backend, vision, recipes, Qdrant và job khởi tạo dữ liệu.
 Image public đã chứa model/corpus/vector; không cần cài toolchain trên host.
-Các version mặc định được pin trong Compose.
+Compose mặc định dùng tag `2.1.0` cho các image CookLens.
 
 ## Khởi động
 
-Chạy từ thư mục có `compose.yaml`:
+Khi các image `2.1.0` đã được phát hành, chạy từ thư mục có `compose.yaml`:
 
 ```sh
+docker compose pull
 docker compose up -d --wait
 docker compose ps -a
 ```
@@ -93,14 +94,14 @@ Giữ notices khi phân phối. Không đưa ảnh gốc, credential hoặc log 
 
 Phát hành gồm hai workflow; mỗi bước đều không rebuild image đã nghiệm thu.
 
-1. **Docker candidate and registry release** (`.github/workflows/docker-release.yml`) chạy khi push tag `vX.Y.Z-rc.N`:
+1. **Docker candidate and registry release** (`.github/workflows/docker-release.yml`) chạy khi push tag `v2.1.0-rc.N` (ví dụ `v2.1.0-rc.1`):
    source/Expo checks, smoke Compose, push image, pull ẩn danh trên runner sạch, đánh giá CV và retrieval.
    Run thành công lưu artifact `cooklens-phase13-candidate` (`bundle/`, `identity.json`, `vision.json`, `flow.json`).
-2. **Promote accepted MVP release** (`.github/workflows/final-release.yml`) chỉ chạy từ `main`.
+2. **Promote accepted MVP release** (`.github/workflows/final-release.yml`) chỉ chạy từ `main` và phát hành tag `v2.1.0` cùng gói `cooklens-2.1.0.tar.gz`.
    Luồng kiểm tra gói prerelease khớp artifact, gate nghiệm thu và source, từ chối tag final đã tồn tại.
    Bốn image được promote theo manifest digest; runner pull ẩn danh, chạy smoke 100 mẫu/API, restart/backup/restore rồi mới tạo tag và GitHub release.
 
-Trước candidate cuối, PR release đồng bộ version ở Compose, `backend/pom.xml`, `frontend`/`mobile` package và `mobile/app.json`.
+Trước candidate cuối, PR release đồng bộ version ở Compose, `backend/pom.xml`, `frontend`/`mobile` package và lockfile, `packages/cooklens-api/package.json` và `mobile/app.json`.
 Candidate phải build trên đúng commit `main` sẽ phát hành; source đổi thì nghiệm thu lại.
 
 Hồ sơ nghiệm thu đầy đủ (`acceptance_summary`) gồm `identity`, `assistant` từ evaluator ([testing.md](testing.md#đánh-giá-trợ-lý)) và các cờ sau, chỉ đặt `true` khi kiểm tra tương ứng đạt:
@@ -114,8 +115,8 @@ Hồ sơ nghiệm thu đầy đủ (`acceptance_summary`) gồm `identity`, `ass
 | `bundle_review` | Đã rà cấu hình, secret, log, notices và tệp trong gói |
 | `reviewed` | Người review xác nhận tổng hợp, gồm rubric nội dung đã chấm |
 
-Ngoại lệ `release_mode=known-limitations` (dùng cho `2.0.0`) nhận trực tiếp run tag candidate đã qua kiểm tra tự động,
-đối chiếu các mục hoãn trong `deploy/artifacts/mvp-release-policy.json` và giữ `release_acceptance_complete=false` trong gói.
+Ngoại lệ `release_mode=known-limitations` dùng quyết định đã ghi cho đúng phiên bản trong `deploy/artifacts/mvp-release-policy.json`.
+Quyết định hiện có dành cho `2.0.0` và giữ `release_acceptance_complete=false` trong gói của phiên bản đó.
 
 Nếu lỗi sau khi đã promote một phần, giữ các tag đã tạo và điều tra; không xóa/ghi đè tag.
 Khi cả bộ image đã promote đúng digest nhưng smoke/publish bị gián đoạn, dispatch lại với `resume_promoted_images=true`;

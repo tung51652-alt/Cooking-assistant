@@ -18,6 +18,12 @@ from test_registry_release import evidence, registry_config, report
 class FinalReleaseTests(unittest.TestCase):
     def defer_manual_checks(self):
         policy = final_release.read(final_release.ROOT / 'deploy/artifacts/mvp-release-policy.json')
+        policy['application_version'] = final_release.VERSION
+        approval_root = Path(self.tmp.name) / 'source'
+        approved_policy = approval_root / 'deploy/artifacts/mvp-release-policy.json'
+        approved_policy.parent.mkdir(parents=True)
+        approved_policy.write_text(json.dumps(policy))
+        self.enterContext(patch('final_release.ROOT', approval_root))
         (self.root / 'release-policy.json').write_text(json.dumps(policy))
         return policy
 
@@ -36,7 +42,7 @@ class FinalReleaseTests(unittest.TestCase):
         package(bundle, Path(self.tmp.name) / 'candidate.tar.gz', **self.proof)
         self.source = self.proof['identity']['source_sha']
         self.bundle = Path(self.tmp.name) / 'final'
-        self.archive = Path(self.tmp.name) / 'cooklens-2.0.0.tar.gz'
+        self.archive = Path(self.tmp.name) / 'cooklens-2.1.0.tar.gz'
 
     def prepare_final(self):
         final_release.prepare(self.root, self.bundle, self.source)
@@ -66,6 +72,12 @@ class FinalReleaseTests(unittest.TestCase):
         with patch('final_release.local_image_digest',return_value='sha256:'+'b'*64), patch('final_release.confirm_registry_identity'):
             final_release.package(self.root,self.bundle,self.archive,self.source)
 
+    def test_previous_release_exception_does_not_apply_to_current_release(self):
+        previous_policy = final_release.ROOT / 'deploy/artifacts/mvp-release-policy.json'
+        (self.root / 'release-policy.json').write_bytes(previous_policy.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'committed user decision'):
+            final_release.accepted(self.root, self.source)
+
     def test_manual_exception_cannot_waive_runtime_vision_or_source(self):
         self.defer_manual_checks()
         with self.assertRaises(ValueError):
@@ -89,7 +101,7 @@ class FinalReleaseTests(unittest.TestCase):
 
     def test_existing_destination_prevents_any_promotion(self):
         def hub(path):
-            return {} if path.endswith('cooklens-frontend/tags/2.0.0') else None
+            return {} if path.endswith('cooklens-frontend/tags/2.1.0') else None
         with patch('final_release.confirm_registry_identity'), patch('final_release.hub_resource', side_effect=hub), \
                 patch('final_release.quiet_command') as command, self.assertRaisesRegex(ValueError, 'already exists'):
             final_release.promote(self.root, self.source)
@@ -119,7 +131,7 @@ class FinalReleaseTests(unittest.TestCase):
         for call in command.call_args_list:
             args = call.args[0]
             self.assertIn('--prefer-index=false', args)
-            self.assertTrue(args[-2].endswith(':2.0.0'))
+            self.assertTrue(args[-2].endswith(':2.1.0'))
             self.assertIn('@sha256:', args[-1])
         self.assertEqual(verify.call_count, 2)
         self.assertEqual(set(verify.call_args.args[0]['digests'].values()), {'sha256:' + 'b' * 64})
@@ -127,8 +139,8 @@ class FinalReleaseTests(unittest.TestCase):
     def test_prepare_preserves_artifacts_and_uses_accepted_llm_selector(self):
         self.prepare_final()
         metadata = json.loads((self.bundle / 'candidate.json').read_text())
-        self.assertEqual(metadata['application_candidate'], '2.0.0')
-        self.assertEqual(metadata['promoted_from'], '2.0.0-rc.2')
+        self.assertEqual(metadata['application_candidate'], '2.1.0')
+        self.assertEqual(metadata['promoted_from'], '2.1.0-rc.2')
         self.assertIn('LLM_MODEL=selected-model\n', (self.bundle / '.env.example').read_text())
         self.assertIn('LLM_API_KEY=\n', (self.bundle / '.env.example').read_text())
         self.assertEqual(metadata['images']['qdrant'], 'qdrant/qdrant:v1.19.2')
@@ -153,7 +165,7 @@ class FinalReleaseTests(unittest.TestCase):
         path = self.bundle / 'verification.json'
         original = json.loads(path.read_text())
         for change in ({'registry_pull_verified': False}, {'assistant_volume_backup_restored': False},
-                       {'images': {}}, {'application_candidate': '2.0.0-rc.2'}, {'warm_sequential_samples': 10}):
+                       {'images': {}}, {'application_candidate': '2.1.0-rc.2'}, {'warm_sequential_samples': 10}):
             path.write_text(json.dumps({**original, **change}))
             with self.subTest(change=change), self.assertRaises(ValueError):
                 final_release.package(self.root, self.bundle, self.archive, self.source)
