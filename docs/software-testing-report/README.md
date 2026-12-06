@@ -1,22 +1,66 @@
 # CookLens for HaUI Software Testing
 
-This folder collects the course materials and report examples for using CookLens as the system under test.
+This folder contains the course materials, report drafts, and four-week work plan for using CookLens in the HaUI Software Testing assignment. Use release `v2.1.0` (source commit `ad15482`) as the common test target.
 
-## What HaUI asks for
+---
 
-[Course Assignment, slide 2](materials/lectures/c0_course%20assignment.pdf#page=2) specifies three deliverables.
+## 1. HaUI Assignment Requirements
 
-| Deliverable | Work to document for CookLens |
-| --- | --- |
-| Study and present a testing tool or platform | Explain the purpose, setup, assertions and reporting of a tool used in the assignment. JUnit is a candidate because it is covered in class and already used in the CookLens backend. |
-| Black-box testing of a software product | Define scope and environment in a test plan. Derive cases from observable requirements, execute them, and report expected and actual results. CookLens photo upload, dish confirmation and recipe lookup provide a connected workflow with documented behavior. |
-| White-box testing of a small program or module | Inspect a bounded module, derive test cases from the implementation, then execute and report the results. `CookingCommands.parse` is a candidate with a null guard, command branches and a default path. |
+[Course Assignment, slide 2](materials/lectures/c0_course%20assignment.pdf#page=2) specifies three deliverables. This plan assigns the work to the actual three-person team over four weeks. The supplied [slide 3](materials/lectures/c0_course%20assignment.pdf#page=3) lists 4–6 members and October 2025 dates. Check the current semester's group-size and submission instructions when finalizing the cover page.
 
-[Slide 3](materials/lectures/c0_course%20assignment.pdf#page=3) describes a 4–6 person group, a 3–4 week duration and assessment of both the team's output and individual contributions. Its October 2025 dates belong to the supplied brief. Slide 2 refers to attached test templates for the black-box and white-box work. The supplied slide folder and PDFs did not contain those forms.
+| Deliverable | Work to document for CookLens | Prepared Material |
+| --- | --- | --- |
+| **1. Study and present a testing tool or platform** | Explain the purpose, lifecycle annotations, assertions, mocking, and Maven Surefire reporting of **JUnit 5** as used in `backend/` (contrasted with JUnit 3/4 in [c5_junit.pdf](materials/lectures/c5_junit.pdf)). | [tool-study-junit.md](tool-study-junit.md) |
+| **2. Black-box testing of a software product** | Draw up a test plan, design test cases (EP, BVA, State Transition), execute them on CookLens (upload, dish confirmation, recipe lookup, cooking assistant), and report results & defects. | [black-box-test-plan-and-cases.md](black-box-test-plan-and-cases.md) |
+| **3. White-box testing of a small program or module** | Inspect `CookingCommands.parse`, draw its control-flow graph, calculate cyclomatic complexity, derive basis-path cases, execute them, and document coverage. | [white-box-cooking-commands.md](white-box-cooking-commands.md) · [CookingCommandsTest.java](samples/cooklens/CookingCommandsTest.java) |
 
-## Supplied materials
+[Slide 2](materials/lectures/c0_course%20assignment.pdf#page=2) refers to attached test forms. Keep the case IDs and results in the working drafts so they can be transferred once the current class forms are available.
 
-- [ICT Development Project report](materials/ict/Report_CookLens_EN.pdf). Start with [Table 1.3 on printed page 9](materials/ict/Report_CookLens_EN.pdf#page=18) for functional requirements and [Section 3.2 on printed pages 56–58](materials/ict/Report_CookLens_EN.pdf#page=65) for the original project test plan, testing levels and results.
+---
+
+## 2. Proposed Report Outline
+
+Adapted from the HaUI sample structure ([samples/README.md](samples/README.md)) and the CookLens ICT report ([Report_CookLens_EN.pdf](materials/ict/Report_CookLens_EN.pdf)):
+
+- **Introduction**: Topic rationale, objectives, scope (`v2.1.0` Vision-RAG pipeline), and report structure.
+- **Chapter 1 — Overview of CookLens (System Under Test)**:
+  - Five deployed services and the system boundaries relevant to testing. SQLite is part of the backend. [ICT Report §1.2](materials/ict/Report_CookLens_EN.pdf#page=20)
+  - Functional requirements (`FR-01`–`FR-09`, [ICT Report Table 1.3](materials/ict/Report_CookLens_EN.pdf#page=18)) and non-functional requirements (`NFR-01`–`NFR-07`, [Table 1.4](materials/ict/Report_CookLens_EN.pdf#page=19)).
+  - Existing QA baseline ([ICT Report §3.2](materials/ict/Report_CookLens_EN.pdf#page=65) & [acceptance.md](../acceptance.md)).
+- **Chapter 2 — Study of Testing Tool: JUnit 5** (from [tool-study-junit.md](tool-study-junit.md)):
+  - JUnit lifecycle, assertions, test fixtures, and isolation. Demonstrate one existing CookLens test and explain the Maven Surefire output using the run evidence.
+- **Chapter 3 — Black-Box Testing of CookLens** (from [black-box-test-plan-and-cases.md](black-box-test-plan-and-cases.md)):
+  - Test Plan (scope, environment, entry/exit criteria, risks).
+  - Test Design using Equivalence Partitioning (EP), Boundary Value Analysis (BVA), and State Transition Testing.
+  - Execution results, defect and retest records, and traceability to the tested requirements. Cite earlier CookLens issues as regression context.
+- **Chapter 4 — White-Box Testing of `CookingCommands.parse`** (from [white-box-cooking-commands.md](white-box-cooking-commands.md)):
+  - Source code listing, CFG, Cyclomatic Complexity ($V(G) = 7$), 7 basis paths, normalization edge cases (`WB-01`–`WB-10`), and JUnit 5 execution results.
+- **Conclusion & Appendices**: Summary of findings, limitations (e.g., real mobile device coverage, `other_food` recall), team task allocation, and test artifacts.
+
+---
+
+## 3. Four-week plan for three members
+
+Each member gets one assignment package for the full four weeks. Everyone starts from `v2.1.0` (`ad15482`) and works in their own chapter draft and evidence files. Each owner decides the order of their work and delivers the complete package after four weeks.
+
+| Member | Sole ownership | Final handoff |
+| --- | --- | --- |
+| **Trần Quang Tùng** | Write the introduction and CookLens overview. Own the JUnit study and tool presentation in Chapter 2, using an existing backend suite such as `AssistantServiceTest`. Prepare the report shell and assemble the submission at the final handoff. | Introduction, Chapters 1–2, a reproducible JUnit example with Surefire output, and the report shell for assembly |
+| **Hoàng Tấn Minh** | Own Chapter 4 end to end. Analyze `CookingCommands.parse`, derive basis paths, execute the parser cases in a local Java/Maven checkout, and document case outcomes and coverage. | White-box chapter, control-flow graph, case-to-path map, JUnit source, execution results, and coverage evidence |
+| **Vũ Xuân Hùng** | Own Chapter 3 end to end. Arrange access to the pinned CookLens instance, create fixtures and cases from its public behavior, execute them, and record findings and retests. | Black-box chapter, test plan, case and fixture lists, requirement-to-case map, run evidence, and defect log |
+
+### Common inputs and final handoff
+
+- **Start from this folder.** The release tag and chapter boundaries are fixed above. For each test run, record its case ID, build, environment, date, expected and actual result, status, and evidence file. Prefix black-box and white-box case IDs with `BB-` and `WB-` respectively.
+- **Contact the group when a shared decision is needed.** A change to the target release, an updated course requirement, or a blocker that affects the final delivery warrants a short message. Each owner handles the rest within their package.
+- **Hand over once at the end of four weeks.** Minh and Hùng send their finished chapters, evidence folders, and case totals. Tùng adds the introduction and JUnit study, combines findings into the conclusion, and checks references, numbering, the contribution page, and the exported PDF. Any content correction goes to the chapter's owner.
+
+---
+
+## 4. Supplied & Reference Materials
+
+### Course Lectures & ICT Report
+- [ICT Development Project report](materials/ict/Report_CookLens_EN.pdf) — [Table 1.3 (FRs)](materials/ict/Report_CookLens_EN.pdf#page=18), [Table 1.4 (NFRs)](materials/ict/Report_CookLens_EN.pdf#page=19), [Section 3.2 (Testing)](materials/ict/Report_CookLens_EN.pdf#page=65)
 - [c0 Course assignment](materials/lectures/c0_course%20assignment.pdf)
 - [c1 Introduction to software testing](materials/lectures/c1_introduction%20to%20software%20testing.pdf)
 - [c2 Black-box testing](materials/lectures/c2_black%20box%20testing.pdf)
@@ -25,13 +69,11 @@ This folder collects the course materials and report examples for using CookLens
 - [c5 JUnit](materials/lectures/c5_junit.pdf)
 - [c6 Mobile application testing](materials/lectures/c6_mobile%20testing.pdf)
 
-## CookLens references for designing the tests
-
+### CookLens Technical References
 | Source | What it provides |
 | --- | --- |
-| [API contract](../contracts/mvp-v1.md) | Expected inputs, outputs and error codes. The JPEG/PNG rules, upload size limit and recipe query constraints can support equivalence partitioning and boundary value analysis. Check the contract against the build selected for the report. |
-| [Test instructions](../testing.md) and [acceptance record](../acceptance.md) | Existing run commands and historical evidence with documented limits. Record the selected build, environment, fixtures and actual observations for the Software Testing execution. |
-| [Browser tests](../../frontend/tests/flow.spec.ts) and [real-stack browser tests](../../frontend/tests/real-flow.spec.ts) | Examples of UI assertions and fixtures. Label which runs use mocked responses and which exercise the real service. |
-| [Command parser source](../../backend/src/main/java/com/cooklens/service/CookingCommands.java) and [assistant service tests](../../backend/src/test/java/com/cooklens/service/AssistantServiceTest.java) | A small control flow to inspect and an existing JUnit suite to consult. Derive coverage from the selected implementation and the cases actually run. |
-
-See the [sample index](samples/README.md) for previous reports, concrete test artifacts and a local JUnit exercise.
+| [API contract](../contracts/mvp-v1.md) | Exact endpoints, JPEG/PNG & 10 MiB / 25 MP limits, `top_k` & `query` constraints, error codes, and assistant session rules. |
+| [Test instructions](../testing.md) & [acceptance record](../acceptance.md) | Reproducible test commands, historical CV/RAG/LLM metrics, and documented limits. |
+| [Browser tests](../../frontend/tests/flow.spec.ts), [assistant.spec.ts](../../frontend/tests/assistant.spec.ts), [real-flow.spec.ts](../../frontend/tests/real-flow.spec.ts) | Mocked and real-stack Playwright E2E specs for desktop and mobile viewports. |
+| [CookingCommands.java](../../backend/src/main/java/com/cooklens/service/CookingCommands.java) & [AssistantServiceTest.java](../../backend/src/test/java/com/cooklens/service/AssistantServiceTest.java) | Target module for white-box analysis and existing JUnit 5 suite. |
+| [Sample index](samples/README.md) | Previous HaUI/external reports, Triangle coursework, and CookLens sample artifacts. |
