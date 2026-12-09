@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiExceptionHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.exception</a> &gt; <span class="el_source">ApiExceptionHandler.java</span></div><h1>ApiExceptionHandler.java</h1><pre class="source lang-java linenums">package com.cooklens.exception;
+
+import com.cooklens.config.RequestGuard;
+import com.cooklens.config.RuntimeContract;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.annotation.*;
+
+@RestControllerAdvice
+public class ApiExceptionHandler {
+    private final RuntimeContract contract;
+<span class="fc" id="L15">    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);</span>
+
+<span class="fc" id="L17">    public ApiExceptionHandler(RuntimeContract contract) {</span>
+<span class="fc" id="L18">        this.contract = contract;</span>
+<span class="fc" id="L19">    }</span>
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity&lt;com.cooklens.dto.ApiModels.ErrorResponse&gt; handle(
+            Exception error, HttpServletRequest request) {
+        ApiFailure failure;
+<span class="pc bpc" id="L25" title="1 of 2 branches missed.">        if (error instanceof ApiFailure f) failure = f;</span>
+<span class="nc bnc" id="L26" title="All 2 branches missed.">        else if (error</span>
+                instanceof org.springframework.http.converter.HttpMessageNotReadableException)
+<span class="nc" id="L28">            failure = ApiFailure.invalid();</span>
+<span class="nc bnc" id="L29" title="All 2 branches missed.">        else if (error instanceof ErrorResponse e) {</span>
+<span class="nc" id="L30">            int status = e.getStatusCode().value();</span>
+<span class="nc bnc" id="L31" title="All 2 branches missed.">            if (status == 415) failure = new ApiFailure(415, &quot;UNSUPPORTED_MEDIA_TYPE&quot;);</span>
+<span class="nc bnc" id="L32" title="All 4 branches missed.">            else if (status &gt;= 400 &amp;&amp; status &lt; 500)</span>
+<span class="nc bnc" id="L33" title="All 2 branches missed.">                failure = new ApiFailure(status == 400 ? 422 : status, &quot;VALIDATION_ERROR&quot;);</span>
+<span class="nc" id="L34">            else failure = new ApiFailure(500, &quot;INTERNAL_ERROR&quot;);</span>
+<span class="nc" id="L35">        } else failure = new ApiFailure(500, &quot;INTERNAL_ERROR&quot;);</span>
+<span class="pc bpc" id="L36" title="1 of 2 branches missed.">        if (failure.status() == 500)</span>
+<span class="nc" id="L37">            log.error(&quot;request_failed request_id={}&quot;, RequestGuard.id(request));</span>
+<span class="fc" id="L38">        return ResponseEntity.status(failure.status())</span>
+<span class="fc" id="L39">                .body(</span>
+                        new com.cooklens.dto.ApiModels.ErrorResponse(
+                                contract.apiVersion,
+<span class="fc" id="L42">                                RequestGuard.id(request),</span>
+<span class="fc" id="L43">                                failure.code(),</span>
+<span class="fc" id="L44">                                failure.publicMessage()));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

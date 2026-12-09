@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RecipesClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.client</a> &gt; <span class="el_source">RecipesClient.java</span></div><h1>RecipesClient.java</h1><pre class="source lang-java linenums">package com.cooklens.client;
+
+import com.cooklens.dto.ApiModels.*;
+import com.cooklens.exception.ApiFailure;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.http.HttpRequest;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+public class RecipesClient {
+    private final UpstreamTransport transport;
+    private final ObjectMapper mapper;
+    private final String base;
+
+    public RecipesClient(
+            UpstreamTransport transport,
+            ObjectMapper mapper,
+<span class="nc" id="L21">            @Value(&quot;${cooklens.recipes-url}&quot;) String base) {</span>
+<span class="nc" id="L22">        this.transport = transport;</span>
+<span class="nc" id="L23">        this.mapper = mapper;</span>
+<span class="nc" id="L24">        this.base = base;</span>
+<span class="nc" id="L25">        transport.endpoint(base, &quot;/health/ready&quot;);</span>
+<span class="nc" id="L26">    }</span>
+
+    private HttpRequest.Builder request(String path, String requestId) {
+<span class="nc" id="L29">        return HttpRequest.newBuilder(transport.endpoint(base, path))</span>
+<span class="nc" id="L30">                .header(&quot;X-Request-ID&quot;, requestId)</span>
+<span class="nc" id="L31">                .timeout(Duration.ofSeconds(5));</span>
+    }
+
+    public DishesResult dishes(String requestId) {
+<span class="nc" id="L35">        return transport.call(</span>
+<span class="nc" id="L36">                request(&quot;/dishes&quot;, requestId).GET().build(),</span>
+                DishesResult.class,
+<span class="nc" id="L38">                Duration.ofSeconds(5));</span>
+    }
+
+    public SearchResult search(SearchRequest search, String requestId) {
+        try {
+<span class="nc" id="L43">            return transport.call(</span>
+<span class="nc" id="L44">                    request(&quot;/search&quot;, requestId)</span>
+<span class="nc" id="L45">                            .header(&quot;Content-Type&quot;, &quot;application/json&quot;)</span>
+<span class="nc" id="L46">                            .POST(</span>
+<span class="nc" id="L47">                                    HttpRequest.BodyPublishers.ofByteArray(</span>
+<span class="nc" id="L48">                                            mapper.writeValueAsBytes(search)))</span>
+<span class="nc" id="L49">                            .build(),</span>
+                    SearchResult.class,
+<span class="nc" id="L51">                    Duration.ofSeconds(5));</span>
+<span class="nc" id="L52">        } catch (java.io.IOException e) {</span>
+<span class="nc" id="L53">            throw new ApiFailure(500, &quot;INTERNAL_ERROR&quot;);</span>
+        }
+    }
+
+    public DetailResult detail(String id, String requestId) {
+<span class="nc" id="L58">        return transport.call(</span>
+<span class="nc" id="L59">                request(&quot;/recipes/&quot; + id, requestId).GET().build(),</span>
+                DetailResult.class,
+<span class="nc" id="L61">                Duration.ofSeconds(5));</span>
+    }
+
+    public CompletableFuture&lt;DependencyState&gt; health(String requestId) {
+<span class="nc" id="L65">        return transport.async(</span>
+<span class="nc" id="L66">                request(&quot;/health/ready&quot;, requestId).timeout(Duration.ofMillis(1400)).GET().build(),</span>
+                DependencyState.class);
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

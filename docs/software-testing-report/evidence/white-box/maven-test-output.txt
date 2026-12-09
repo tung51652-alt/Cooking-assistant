@@ -1,0 +1,53 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------------< com.cooklens:cooklens-backend >--------------------
+[INFO] Building cooklens-backend 2.1.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.4.1:clean (default-clean) @ cooklens-backend ---
+[INFO] Deleting C:\Users\hgtfh\Code\cooking\Cooking-assistant\backend\target
+[INFO] 
+[INFO] --- jacoco:0.8.12:prepare-agent (default-cli) @ cooklens-backend ---
+[INFO] argLine set to -javaagent:C:\\Users\\hgtfh\\.m2\\repository\\org\\jacoco\\org.jacoco.agent\\0.8.12\\org.jacoco.agent-0.8.12-runtime.jar=destfile=C:\\Users\\hgtfh\\Code\\cooking\\Cooking-assistant\\backend\\target\\jacoco.exec
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ cooklens-backend ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 1 resource from ..\deploy\artifacts to target\classes\contract
+[INFO] Copying 1 resource from ..\data\processed to target\classes\contract
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ cooklens-backend ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 33 source files with javac [debug parameters release 21] to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ cooklens-backend ---
+[INFO] Copying 1 resource from ..\data\recipes to target\test-classes
+[INFO] Copying 1 resource from ..\docs\contracts\fixtures to target\test-classes
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ cooklens-backend ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 13 source files with javac [debug parameters release 21] to target\test-classes
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ cooklens-backend ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.cooklens.service.CookingCommandsTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.154 s -- in com.cooklens.service.CookingCommandsTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jacoco:0.8.12:report (default-cli) @ cooklens-backend ---
+[INFO] Loading execution data file C:\Users\hgtfh\Code\cooking\Cooking-assistant\backend\target\jacoco.exec
+[INFO] Analyzed bundle 'cooklens-backend' with 89 classes
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  10.132 s
+[INFO] Finished at: 2026-12-09T15:59:25+07:00
+[INFO] ------------------------------------------------------------------------

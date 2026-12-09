@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChatAdmission.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.repository</a> &gt; <span class="el_source">ChatAdmission.java</span></div><h1>ChatAdmission.java</h1><pre class="source lang-java linenums">package com.cooklens.repository;
+
+import static com.cooklens.repository.SessionOperations.*;
+
+import com.cooklens.client.ChatProvider.Usage;
+import com.cooklens.exception.ApiFailure;
+import com.cooklens.service.ChatPricing.Quote;
+import java.math.BigInteger;
+import java.sql.*;
+import java.time.*;
+import org.slf4j.LoggerFactory;
+
+<span class="nc" id="L13">public final class ChatAdmission {</span>
+    private static final long WARNING = 5_000_000, LIMIT = 10_000_000;
+
+    private static String key(String session, String operation) {
+<span class="nc" id="L17">        return fingerprint(&quot;billing&quot;, session + &quot;:&quot; + operation, 0);</span>
+    }
+
+    private static String sessionKey(String session) {
+<span class="nc" id="L21">        return fingerprint(&quot;session&quot;, session, 0);</span>
+    }
+
+    private static String month(long now) {
+<span class="nc" id="L25">        return YearMonth.from(Instant.ofEpochMilli(now).atZone(ZoneOffset.UTC)).toString();</span>
+    }
+
+    public void reserve(
+            Connection c, String session, String operation, String model, Quote quote, long now)
+            throws SQLException {
+<span class="nc" id="L31">        reserve(c, session, operation, model, quote, now, false);</span>
+<span class="nc" id="L32">    }</span>
+
+    public void reserve(
+            Connection c,
+            String session,
+            String operation,
+            String model,
+            Quote quote,
+            long now,
+            boolean byok)
+            throws SQLException {
+<span class="nc" id="L43">        try (var query =</span>
+<span class="nc" id="L44">                c.prepareStatement(</span>
+                        &quot;SELECT COUNT(*) FROM llm_calls WHERE session_key=? AND admitted_at&gt;?&quot;)) {
+<span class="nc" id="L46">            query.setString(1, sessionKey(session));</span>
+<span class="nc" id="L47">            query.setLong(2, now - 60000);</span>
+<span class="nc" id="L48">            try (var rows = query.executeQuery()) {</span>
+<span class="nc" id="L49">                rows.next();</span>
+<span class="nc bnc" id="L50" title="All 2 branches missed.">                if (rows.getLong(1) &gt;= 12) throw new ApiFailure(429, &quot;ASSISTANT_RATE_LIMITED&quot;);</span>
+            }
+        }
+<span class="nc" id="L53">        String month = month(now);</span>
+<span class="nc" id="L54">        long total = 0;</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">        if (!byok) {</span>
+<span class="nc" id="L56">            total = total(c, month);</span>
+<span class="nc bnc" id="L57" title="All 4 branches missed.">            if (total &gt;= LIMIT || quote.reservedMicros() &gt; LIMIT - total)</span>
+<span class="nc" id="L58">                throw new ApiFailure(503, &quot;ASSISTANT_BUDGET_EXCEEDED&quot;);</span>
+        }
+<span class="nc" id="L60">        try (var insert =</span>
+<span class="nc" id="L61">                c.prepareStatement(</span>
+                        &quot;&quot;&quot;
+INSERT INTO llm_calls(call_key,session_key,month,admitted_at,model,reserved_micros,input_rate,output_rate,status)
+VALUES (?,?,?,?,?,?,?,?,'reserved')
+&quot;&quot;&quot;)) {
+<span class="nc" id="L66">            insert.setString(1, key(session, operation));</span>
+<span class="nc" id="L67">            insert.setString(2, sessionKey(session));</span>
+<span class="nc" id="L68">            insert.setString(3, month);</span>
+<span class="nc" id="L69">            insert.setLong(4, now);</span>
+<span class="nc" id="L70">            insert.setString(5, model);</span>
+<span class="nc" id="L71">            insert.setLong(6, quote.reservedMicros());</span>
+<span class="nc" id="L72">            insert.setLong(7, quote.inputRateMicrosPerMillion());</span>
+<span class="nc" id="L73">            insert.setLong(8, quote.outputRateMicrosPerMillion());</span>
+<span class="nc" id="L74">            insert.executeUpdate();</span>
+        }
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        if (!byok) warn(c, month, total + quote.reservedMicros());</span>
+<span class="nc" id="L77">    }</span>
+
+    public void settle(Connection c, String session, String operation, Usage usage, String outcome)
+            throws SQLException {
+        String month;
+<span class="nc" id="L82">        Long charge = null;</span>
+<span class="nc" id="L83">        try (var query = c.prepareStatement(&quot;SELECT * FROM llm_calls WHERE call_key=?&quot;)) {</span>
+<span class="nc" id="L84">            query.setString(1, key(session, operation));</span>
+<span class="nc" id="L85">            try (var row = query.executeQuery()) {</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">                if (!row.next()) throw unavailable();</span>
+<span class="nc" id="L87">                month = text(row, &quot;month&quot;);</span>
+<span class="nc" id="L88">                String status = text(row, &quot;status&quot;);</span>
+<span class="nc bnc" id="L89" title="All 2 branches missed.">                if (!status.equals(&quot;reserved&quot;)</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">                        &amp;&amp; !status.equals(&quot;unknown&quot;)</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">                        &amp;&amp; !status.equals(&quot;settled&quot;)) throw unavailable();</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">                if (status.equals(&quot;settled&quot;)) return;</span>
+<span class="nc" id="L93">                long inputRate = integer(row, &quot;input_rate&quot;),</span>
+<span class="nc" id="L94">                        outputRate = integer(row, &quot;output_rate&quot;);</span>
+<span class="nc bnc" id="L95" title="All 6 branches missed.">                if (inputRate &lt; 0 || outputRate &lt; 0 || integer(row, &quot;reserved_micros&quot;) &lt; 0)</span>
+<span class="nc" id="L96">                    throw unavailable();</span>
+<span class="nc bnc" id="L97" title="All 6 branches missed.">                if (usage != null &amp;&amp; usage.inputTokens() != null &amp;&amp; usage.outputTokens() != null) {</span>
+<span class="nc bnc" id="L98" title="All 4 branches missed.">                    if (usage.inputTokens() &lt; 0 || usage.outputTokens() &lt; 0) throw unavailable();</span>
+                    try {
+<span class="nc" id="L100">                        charge =</span>
+<span class="nc" id="L101">                                BigInteger.valueOf(inputRate)</span>
+<span class="nc" id="L102">                                        .multiply(BigInteger.valueOf(usage.inputTokens()))</span>
+<span class="nc" id="L103">                                        .add(</span>
+<span class="nc" id="L104">                                                BigInteger.valueOf(outputRate)</span>
+<span class="nc" id="L105">                                                        .multiply(</span>
+<span class="nc" id="L106">                                                                BigInteger.valueOf(</span>
+<span class="nc" id="L107">                                                                        usage.outputTokens())))</span>
+<span class="nc" id="L108">                                        .add(BigInteger.valueOf(999999))</span>
+<span class="nc" id="L109">                                        .divide(BigInteger.valueOf(1000000))</span>
+<span class="nc" id="L110">                                        .longValueExact();</span>
+<span class="nc" id="L111">                    } catch (ArithmeticException e) {</span>
+<span class="nc" id="L112">                        throw unavailable();</span>
+<span class="nc" id="L113">                    }</span>
+                }
+<span class="nc bnc" id="L115" title="All 2 branches missed.">            }</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">        }</span>
+<span class="nc" id="L117">        try (var update =</span>
+<span class="nc" id="L118">                c.prepareStatement(</span>
+                        &quot;UPDATE llm_calls SET&quot;
+                            + &quot; charged_micros=?,input_tokens=?,output_tokens=?,status=?,outcome=?&quot;
+                            + &quot; WHERE call_key=?&quot;)) {
+<span class="nc" id="L122">            update.setObject(1, charge);</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">            update.setObject(2, usage == null ? null : usage.inputTokens());</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">            update.setObject(3, usage == null ? null : usage.outputTokens());</span>
+<span class="nc bnc" id="L125" title="All 2 branches missed.">            update.setString(4, charge == null ? &quot;unknown&quot; : &quot;settled&quot;);</span>
+<span class="nc" id="L126">            update.setString(5, outcome);</span>
+<span class="nc" id="L127">            update.setString(6, key(session, operation));</span>
+<span class="nc" id="L128">            update.executeUpdate();</span>
+        }
+<span class="nc" id="L130">        warn(c, month, total(c, month));</span>
+<span class="nc" id="L131">    }</span>
+
+    public void outcome(Connection c, String session, String operation, String outcome)
+            throws SQLException {
+<span class="nc" id="L135">        try (var update = c.prepareStatement(&quot;UPDATE llm_calls SET outcome=? WHERE call_key=?&quot;)) {</span>
+<span class="nc" id="L136">            update.setString(1, outcome);</span>
+<span class="nc" id="L137">            update.setString(2, key(session, operation));</span>
+<span class="nc" id="L138">            update.executeUpdate();</span>
+        }
+<span class="nc" id="L140">    }</span>
+
+    public void unknown(Connection c, String session, long now) throws SQLException {
+<span class="nc" id="L143">        try (var update =</span>
+<span class="nc" id="L144">                c.prepareStatement(</span>
+                        &quot;UPDATE llm_calls SET status='unknown',outcome='ASSISTANT_OUTCOME_UNKNOWN'&quot;
+                            + &quot; WHERE session_key=? AND status='reserved' AND admitted_at&lt;=?&quot;)) {
+<span class="nc" id="L147">            update.setString(1, sessionKey(session));</span>
+<span class="nc" id="L148">            update.setLong(2, now - 25000);</span>
+<span class="nc" id="L149">            update.executeUpdate();</span>
+        }
+<span class="nc" id="L151">    }</span>
+
+    private long total(Connection c, String month) throws SQLException {
+<span class="nc" id="L154">        long total = 0;</span>
+<span class="nc" id="L155">        try (var query =</span>
+<span class="nc" id="L156">                c.prepareStatement(</span>
+                        &quot;SELECT reserved_micros,charged_micros FROM llm_calls WHERE month=?&quot;)) {
+<span class="nc" id="L158">            query.setString(1, month);</span>
+<span class="nc" id="L159">            try (var rows = query.executeQuery()) {</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">                while (rows.next()) {</span>
+<span class="nc" id="L161">                    long reserved = integer(rows, &quot;reserved_micros&quot;);</span>
+<span class="nc" id="L162">                    Long charged = nullableInteger(rows, &quot;charged_micros&quot;);</span>
+<span class="nc bnc" id="L163" title="All 6 branches missed.">                    if (reserved &lt; 0 || (charged != null &amp;&amp; charged &lt; 0)) throw unavailable();</span>
+                    try {
+<span class="nc bnc" id="L165" title="All 2 branches missed.">                        total = Math.addExact(total, charged == null ? reserved : charged);</span>
+<span class="nc" id="L166">                    } catch (ArithmeticException e) {</span>
+<span class="nc" id="L167">                        throw unavailable();</span>
+<span class="nc" id="L168">                    }</span>
+<span class="nc" id="L169">                }</span>
+            }
+        }
+<span class="nc" id="L172">        return total;</span>
+    }
+
+    private void warn(Connection c, String month, long total) throws SQLException {
+<span class="nc bnc" id="L176" title="All 2 branches missed.">        if (total &lt; WARNING) return;</span>
+<span class="nc" id="L177">        try (var insert =</span>
+<span class="nc" id="L178">                c.prepareStatement(&quot;INSERT OR IGNORE INTO llm_budget_warnings(month) VALUES (?)&quot;)) {</span>
+<span class="nc" id="L179">            insert.setString(1, month);</span>
+<span class="nc bnc" id="L180" title="All 2 branches missed.">            if (insert.executeUpdate() == 1)</span>
+<span class="nc" id="L181">                LoggerFactory.getLogger(ChatAdmission.class)</span>
+<span class="nc" id="L182">                        .warn(&quot;LLM monthly budget warning threshold reached&quot;);</span>
+        }
+<span class="nc" id="L184">    }</span>
+
+    private ApiFailure unavailable() {
+<span class="nc" id="L187">        return new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

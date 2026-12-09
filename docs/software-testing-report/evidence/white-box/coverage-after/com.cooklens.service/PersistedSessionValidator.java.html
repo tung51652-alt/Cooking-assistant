@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PersistedSessionValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">PersistedSessionValidator.java</span></div><h1>PersistedSessionValidator.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import com.cooklens.dto.ApiModels.Recipe;
+import com.cooklens.dto.AssistantModels.*;
+import com.cooklens.exception.ApiFailure;
+import com.cooklens.repository.SessionOperations;
+import com.cooklens.repository.SessionOperations.Operation;
+import java.util.*;
+
+final class PersistedSessionValidator {
+<span class="nc" id="L11">    record State(</span>
+            String id,
+            String createOperation,
+            String recipeId,
+            String corpusVersion,
+            Recipe recipe,
+            Status status,
+            int currentStep,
+            long version,
+            long createdAt,
+            long updatedAt,
+            long expiresAt) {}
+
+<span class="nc" id="L24">    record Event(</span>
+            String operationId,
+            Action action,
+            long expectedVersion,
+            long version,
+            int currentStep,
+            long createdAt) {}
+
+<span class="nc" id="L32">    record Turn(</span>
+            String operationId,
+            long expectedVersion,
+            long version,
+            String userText,
+            String assistantText,
+            long createdAt,
+            String provider,
+            String model,
+            Long inputTokens,
+            Long outputTokens) {}
+
+    private final GatewayService gateway;
+    private final long lifetime;
+    private final int maxActions;
+
+<span class="nc" id="L48">    PersistedSessionValidator(GatewayService gateway, long lifetime, int maxActions) {</span>
+<span class="nc" id="L49">        this.gateway = gateway;</span>
+<span class="nc" id="L50">        this.lifetime = lifetime;</span>
+<span class="nc" id="L51">        this.maxActions = maxActions;</span>
+<span class="nc" id="L52">    }</span>
+
+    void validate(State state, List&lt;Event&gt; events) {
+<span class="nc" id="L55">        validate(state, events, List.of());</span>
+<span class="nc" id="L56">    }</span>
+
+    void validate(State state, List&lt;Event&gt; events, List&lt;Turn&gt; turns) {
+        try {
+<span class="nc" id="L60">            canonicalUuid(state.id());</span>
+<span class="nc" id="L61">            canonicalUuid(state.createOperation());</span>
+<span class="nc" id="L62">            require(</span>
+<span class="nc bnc" id="L63" title="All 2 branches missed.">                    state.corpusVersion() != null</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">                            &amp;&amp; !state.corpusVersion().isBlank()</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">                            &amp;&amp; state.corpusVersion().length() &lt;= 100);</span>
+            // Validate the pinned snapshot, without comparing its corpus version to today's
+            // manifest.
+<span class="nc" id="L68">            gateway.validateRecipeSnapshot(state.recipeId(), state.recipe());</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">            require(state.expiresAt() == Math.addExact(state.createdAt(), lifetime));</span>
+<span class="nc" id="L70">            require(</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">                    events.size() &lt;= maxActions</span>
+<span class="nc bnc" id="L72" title="All 2 branches missed.">                            &amp;&amp; turns.size() &lt;= 30</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">                            &amp;&amp; state.version() == events.size() + turns.size());</span>
+<span class="nc" id="L74">            var revisions = new TreeMap&lt;Long, Object&gt;();</span>
+<span class="nc bnc" id="L75" title="All 4 branches missed.">            for (var event : events) require(revisions.put(event.version(), event) == null);</span>
+<span class="nc bnc" id="L76" title="All 4 branches missed.">            for (var turn : turns) require(revisions.put(turn.version(), turn) == null);</span>
+<span class="nc" id="L77">            int step = 0, total = state.recipe().instructions().size();</span>
+<span class="nc" id="L78">            Status status = Status.ready;</span>
+<span class="nc" id="L79">            long updated = state.createdAt();</span>
+<span class="nc" id="L80">            var operations = new HashSet&lt;String&gt;();</span>
+<span class="nc" id="L81">            int actionCount = 0;</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">            for (long version = 1; version &lt;= state.version(); version++) {</span>
+<span class="nc" id="L83">                Object revision = revisions.get(version);</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">                require(status != Status.finished);</span>
+<span class="nc bnc" id="L85" title="All 2 branches missed.">                if (revision instanceof Turn turn) {</span>
+<span class="nc" id="L86">                    canonicalUuid(turn.operationId());</span>
+<span class="nc" id="L87">                    require(</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">                            operations.add(turn.operationId())</span>
+<span class="nc bnc" id="L89" title="All 2 branches missed.">                                    &amp;&amp; turn.expectedVersion() == version - 1);</span>
+<span class="nc" id="L90">                    require(</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">                            turn.userText() != null</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">                                    &amp;&amp; !turn.userText().isBlank()</span>
+<span class="nc bnc" id="L93" title="All 2 branches missed.">                                    &amp;&amp; turn.userText().length() &lt;= 2000);</span>
+<span class="nc" id="L94">                    require(</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">                            turn.assistantText() != null</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">                                    &amp;&amp; !turn.assistantText().isBlank()</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">                                    &amp;&amp; turn.assistantText().length() &lt;= 16384);</span>
+<span class="nc" id="L98">                    require(</span>
+<span class="nc bnc" id="L99" title="All 2 branches missed.">                            turn.provider() != null</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">                                    &amp;&amp; !turn.provider().isBlank()</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">                                    &amp;&amp; turn.provider().length() &lt;= 100);</span>
+<span class="nc" id="L102">                    require(</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">                            turn.model() != null</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">                                    &amp;&amp; !turn.model().isBlank()</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">                                    &amp;&amp; turn.model().length() &lt;= 200);</span>
+<span class="nc bnc" id="L106" title="All 4 branches missed.">                    require(turn.inputTokens() == null || turn.inputTokens() &gt;= 0);</span>
+<span class="nc bnc" id="L107" title="All 4 branches missed.">                    require(turn.outputTokens() == null || turn.outputTokens() &gt;= 0);</span>
+<span class="nc" id="L108">                    updated = turn.createdAt();</span>
+<span class="nc" id="L109">                    continue;</span>
+                }
+<span class="nc" id="L111">                require(revision instanceof Event);</span>
+<span class="nc" id="L112">                var event = (Event) revision;</span>
+<span class="nc" id="L113">                canonicalUuid(event.operationId());</span>
+<span class="nc" id="L114">                require(</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">                        operations.add(event.operationId())</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">                                &amp;&amp; event.expectedVersion() == version - 1);</span>
+<span class="nc bnc" id="L117" title="All 4 branches missed.">                require(++actionCount &lt; maxActions || event.action() == Action.finish);</span>
+<span class="nc bnc" id="L118" title="All 4 branches missed.">                switch (event.action()) {</span>
+                    case start -&gt; {
+<span class="nc bnc" id="L120" title="All 2 branches missed.">                        require(status == Status.ready);</span>
+<span class="nc" id="L121">                        status = Status.cooking;</span>
+<span class="nc" id="L122">                        step = 1;</span>
+<span class="nc" id="L123">                    }</span>
+<span class="nc" id="L124">                    case finish -&gt; status = Status.finished;</span>
+                    case next, previous, repeat -&gt; {
+<span class="nc bnc" id="L126" title="All 2 branches missed.">                        require(status == Status.cooking);</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">                        if (event.action() == Action.next) step = Math.min(step + 1, total);</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                        if (event.action() == Action.previous) step = Math.max(1, step - 1);</span>
+                    }
+                }
+<span class="nc bnc" id="L131" title="All 2 branches missed.">                require(event.currentStep() == step);</span>
+                // Versions define order; wall-clock timestamps can move backwards after a clock
+                // adjustment.
+<span class="nc" id="L134">                updated = event.createdAt();</span>
+            }
+<span class="nc" id="L136">            require(</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">                    state.status() == status</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">                            &amp;&amp; state.currentStep() == step</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">                            &amp;&amp; state.updatedAt() == updated);</span>
+<span class="nc" id="L140">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L141">            throw unavailable();</span>
+<span class="nc" id="L142">        }</span>
+<span class="nc" id="L143">    }</span>
+
+    void validateOperations(
+            State state, List&lt;Event&gt; events, List&lt;Turn&gt; turns, List&lt;Operation&gt; operations) {
+        try {
+<span class="nc" id="L148">            var byId = new HashMap&lt;String, Operation&gt;();</span>
+<span class="nc" id="L149">            int completed = 0, pending = 0;</span>
+<span class="nc bnc" id="L150" title="All 2 branches missed.">            for (var op : operations) {</span>
+<span class="nc" id="L151">                canonicalUuid(op.id());</span>
+<span class="nc bnc" id="L152" title="All 4 branches missed.">                require(byId.put(op.id(), op) == null &amp;&amp; op.fingerprint().matches(&quot;[0-9a-f]{64}&quot;));</span>
+<span class="nc" id="L153">                require(List.of(&quot;action&quot;, &quot;message&quot;, &quot;message_action&quot;).contains(op.kind()));</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">                if (op.kind().equals(&quot;message_action&quot;))</span>
+<span class="nc" id="L155">                    require(</span>
+<span class="nc bnc" id="L156" title="All 2 branches missed.">                            op.commandText() != null</span>
+<span class="nc bnc" id="L157" title="All 2 branches missed.">                                    &amp;&amp; op.commandText().length() &lt;= 2000</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">                                    &amp;&amp; CookingCommands.parse(op.commandText()) != null);</span>
+<span class="nc bnc" id="L159" title="All 2 branches missed.">                else require(op.commandText() == null);</span>
+<span class="nc bnc" id="L160" title="All 4 branches missed.">                require(op.expectedVersion() &gt;= 0 &amp;&amp; op.expectedVersion() &lt;= state.version());</span>
+<span class="nc bnc" id="L161" title="All 2 branches missed.">                if (op.kind().equals(&quot;message&quot;))</span>
+<span class="nc" id="L162">                    require(</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">                            op.deadline() != null</span>
+<span class="nc bnc" id="L164" title="All 2 branches missed.">                                    &amp;&amp; op.deadline() == Math.addExact(op.createdAt(), 25000));</span>
+<span class="nc bnc" id="L165" title="All 2 branches missed.">                else require(op.deadline() == null);</span>
+<span class="nc bnc" id="L166" title="All 4 branches missed.">                switch (op.status()) {</span>
+                    case &quot;completed&quot; -&gt; {
+<span class="nc" id="L168">                        completed++;</span>
+<span class="nc" id="L169">                        require(</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">                                op.committedVersion() != null</span>
+<span class="nc bnc" id="L171" title="All 2 branches missed.">                                        &amp;&amp; op.committedVersion() == op.expectedVersion() + 1);</span>
+<span class="nc bnc" id="L172" title="All 4 branches missed.">                        require(op.errorStatus() == null &amp;&amp; op.errorCode() == null);</span>
+<span class="nc" id="L173">                    }</span>
+                    case &quot;pending&quot; -&gt; {
+<span class="nc bnc" id="L175" title="All 4 branches missed.">                        require(op.kind().equals(&quot;message&quot;) &amp;&amp; ++pending &lt;= 1);</span>
+<span class="nc" id="L176">                        require(</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">                                op.committedVersion() == null</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">                                        &amp;&amp; op.errorStatus() == null</span>
+<span class="nc bnc" id="L179" title="All 2 branches missed.">                                        &amp;&amp; op.errorCode() == null);</span>
+<span class="nc" id="L180">                    }</span>
+                    case &quot;failed&quot; -&gt; {
+<span class="nc bnc" id="L182" title="All 4 branches missed.">                        require(op.kind().equals(&quot;message&quot;) &amp;&amp; op.committedVersion() == null);</span>
+<span class="nc" id="L183">                        require(</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">                                op.errorStatus() != null</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">                                        &amp;&amp; op.errorStatus() &gt;= 400</span>
+<span class="nc bnc" id="L186" title="All 2 branches missed.">                                        &amp;&amp; op.errorStatus() &lt;= 599);</span>
+<span class="nc" id="L187">                        require(</span>
+<span class="nc bnc" id="L188" title="All 2 branches missed.">                                op.errorCode() != null</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">                                        &amp;&amp; op.errorCode().matches(&quot;[A-Z][A-Z0-9_]{0,99}&quot;));</span>
+<span class="nc" id="L190">                    }</span>
+<span class="nc" id="L191">                    default -&gt; throw unavailable();</span>
+                }
+<span class="nc" id="L193">            }</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">            require(completed == events.size() + turns.size());</span>
+<span class="nc bnc" id="L195" title="All 2 branches missed.">            for (var event : events) {</span>
+<span class="nc" id="L196">                var op = byId.get(event.operationId());</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">                require(</span>
+                        op != null
+<span class="nc bnc" id="L199" title="All 2 branches missed.">                                &amp;&amp; (op.kind().equals(&quot;action&quot;)</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">                                        || op.kind().equals(&quot;message_action&quot;))</span>
+<span class="nc bnc" id="L201" title="All 2 branches missed.">                                &amp;&amp; op.status().equals(&quot;completed&quot;));</span>
+<span class="nc bnc" id="L202" title="All 2 branches missed.">                if (op.kind().equals(&quot;action&quot;))</span>
+<span class="nc" id="L203">                    require(</span>
+<span class="nc" id="L204">                            op.fingerprint()</span>
+<span class="nc" id="L205">                                    .equals(</span>
+<span class="nc" id="L206">                                            SessionOperations.actionFingerprint(</span>
+<span class="nc" id="L207">                                                    event.action(), event.expectedVersion())));</span>
+                else {
+<span class="nc bnc" id="L209" title="All 2 branches missed.">                    require(CookingCommands.parse(op.commandText()) == event.action());</span>
+<span class="nc" id="L210">                    require(</span>
+<span class="nc" id="L211">                            op.fingerprint()</span>
+<span class="nc" id="L212">                                    .equals(</span>
+<span class="nc" id="L213">                                            SessionOperations.fingerprint(</span>
+                                                    &quot;message_action&quot;,
+<span class="nc" id="L215">                                                    op.commandText(),</span>
+<span class="nc" id="L216">                                                    event.expectedVersion())));</span>
+                }
+<span class="nc" id="L218">                require(</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">                        op.expectedVersion() == event.expectedVersion()</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">                                &amp;&amp; op.committedVersion() == event.version()</span>
+<span class="nc bnc" id="L221" title="All 2 branches missed.">                                &amp;&amp; op.createdAt() == event.createdAt());</span>
+<span class="nc" id="L222">            }</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">            for (var turn : turns) {</span>
+<span class="nc" id="L224">                var op = byId.get(turn.operationId());</span>
+<span class="nc bnc" id="L225" title="All 2 branches missed.">                require(</span>
+                        op != null
+<span class="nc bnc" id="L227" title="All 2 branches missed.">                                &amp;&amp; op.kind().equals(&quot;message&quot;)</span>
+<span class="nc bnc" id="L228" title="All 2 branches missed.">                                &amp;&amp; op.status().equals(&quot;completed&quot;));</span>
+<span class="nc" id="L229">                require(</span>
+<span class="nc" id="L230">                        op.fingerprint()</span>
+<span class="nc" id="L231">                                .equals(</span>
+<span class="nc" id="L232">                                        SessionOperations.fingerprint(</span>
+                                                &quot;message&quot;,
+<span class="nc" id="L234">                                                turn.userText(),</span>
+<span class="nc" id="L235">                                                turn.expectedVersion())));</span>
+<span class="nc" id="L236">                require(</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">                        op.expectedVersion() == turn.expectedVersion()</span>
+<span class="nc bnc" id="L238" title="All 2 branches missed.">                                &amp;&amp; op.committedVersion() == turn.version());</span>
+<span class="nc" id="L239">            }</span>
+<span class="nc" id="L240">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L241">            throw unavailable();</span>
+<span class="nc" id="L242">        }</span>
+<span class="nc" id="L243">    }</span>
+
+    private void canonicalUuid(String value) {
+<span class="nc" id="L246">        require(UUID.fromString(value).toString().equals(value));</span>
+<span class="nc" id="L247">    }</span>
+
+    private void require(boolean condition) {
+<span class="nc bnc" id="L250" title="All 2 branches missed.">        if (!condition) throw unavailable();</span>
+<span class="nc" id="L251">    }</span>
+
+    static ApiFailure unavailable() {
+<span class="nc" id="L254">        return new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

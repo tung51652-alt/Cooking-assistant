@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LlmSettings.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.config</a> &gt; <span class="el_source">LlmSettings.java</span></div><h1>LlmSettings.java</h1><pre class="source lang-java linenums">package com.cooklens.config;
+
+import com.cooklens.exception.ApiFailure;
+import java.net.URI;
+import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+public final class LlmSettings {
+    public static final String GEMINI_MODEL = &quot;gemini-3.5-flash-lite&quot;;
+    public static final String GEMINI_LEGACY_MODEL = &quot;gemini-3.1-flash-lite&quot;;
+<span class="fc" id="L16">    public static final Set&lt;String&gt; GEMINI_MODELS = Set.of(GEMINI_MODEL, GEMINI_LEGACY_MODEL);</span>
+    public static final String GEMINI_BASE =
+            &quot;https://generativelanguage.googleapis.com/v1beta/openai&quot;;
+    public static final String OPENAI_BASE = &quot;https://api.openai.com/v1&quot;;
+    public static final String NVIDIA_BASE = &quot;https://integrate.api.nvidia.com/v1&quot;;
+    public static final String NVIDIA_MODEL = &quot;nvidia/nemotron-3-ultra-550b-a55b&quot;;
+    public static final String NVIDIA_GEMMA_MODEL = &quot;google/gemma-4-31b-it&quot;;
+    public static final String NVIDIA_BOLT_MODEL = &quot;nvidia/nemotron-3.5-bolt-e4b&quot;;
+    public static final String NVIDIA_BOLT_ALIAS = &quot;stg/&quot; + NVIDIA_BOLT_MODEL;
+    public static final String NVIDIA_LIGHTNING_MODEL = &quot;nvidia/nemotron-3.5-lightning-30b-a3b&quot;;
+    public static final String NVIDIA_SUPER_MODEL = &quot;nvidia/nemotron-3.5-super-vl-120b-a12b&quot;;
+    public static final String NVIDIA_SUPER_REPORTED_MODEL =
+            &quot;private/nvidia/nemotron-3.5-super-120b-a12b&quot;;
+<span class="fc" id="L29">    public static final Set&lt;String&gt; NVIDIA_TRIAL_MODELS =</span>
+<span class="fc" id="L30">            Set.of(</span>
+                    NVIDIA_MODEL,
+                    NVIDIA_GEMMA_MODEL,
+                    NVIDIA_BOLT_MODEL,
+                    NVIDIA_BOLT_ALIAS,
+                    NVIDIA_LIGHTNING_MODEL,
+                    NVIDIA_SUPER_MODEL);
+    private static final String KEY_REGEX = &quot;[\\x21-\\x7E]{1,4096}&quot;;
+    private static final String MODEL_REGEX = &quot;[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}&quot;;
+    private final String provider, baseUrl, model, key, timeout, output, input;
+
+    public LlmSettings(
+            @Value(&quot;${cooklens.llm.provider}&quot;) String provider,
+            @Value(&quot;${cooklens.llm.base-url}&quot;) String baseUrl,
+            @Value(&quot;${cooklens.llm.model}&quot;) String model,
+            @Value(&quot;${cooklens.llm.api-key}&quot;) String key,
+            @Value(&quot;${cooklens.llm.timeout-seconds}&quot;) String timeout,
+            @Value(&quot;${cooklens.llm.max-output-tokens}&quot;) String output,
+<span class="fc" id="L48">            @Value(&quot;${cooklens.llm.max-input-tokens}&quot;) String input) {</span>
+<span class="fc" id="L49">        this.provider = provider;</span>
+<span class="fc" id="L50">        this.baseUrl = baseUrl;</span>
+<span class="fc" id="L51">        this.model = model;</span>
+<span class="fc" id="L52">        this.key = key;</span>
+<span class="fc" id="L53">        this.timeout = timeout;</span>
+<span class="fc" id="L54">        this.output = output;</span>
+<span class="fc" id="L55">        this.input = input;</span>
+<span class="fc" id="L56">    }</span>
+
+<span class="fc" id="L58">    public record Connection(</span>
+            URI endpoint,
+            String model,
+            String key,
+            Duration timeout,
+            int maxOutputTokens,
+            int maxInputTokens,
+            boolean byok) {
+        public Connection(
+                URI endpoint,
+                String model,
+                String key,
+                Duration timeout,
+                int maxOutputTokens,
+                int maxInputTokens) {
+<span class="fc" id="L73">            this(endpoint, model, key, timeout, maxOutputTokens, maxInputTokens, false);</span>
+<span class="fc" id="L74">        }</span>
+
+        @Override
+        public String toString() {
+<span class="fc" id="L78">            return &quot;LLM configuration (credentials omitted)&quot;;</span>
+        }
+    }
+
+<span class="fc" id="L82">    public record UserOverride(String provider, String baseUrl, String model, String apiKey) {</span>
+        public boolean hasApiKey() {
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">            return apiKey != null;</span>
+        }
+
+        @Override
+        public String toString() {
+<span class="nc" id="L89">            return &quot;LLM user override (credentials omitted)&quot;;</span>
+        }
+    }
+
+    public String normalizeUserProvider(UserOverride user, boolean requireProvider) {
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">        if (user == null) throw ApiFailure.invalid();</span>
+<span class="fc" id="L95">        String rawProvider = user.provider();</span>
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">        if (rawProvider == null || rawProvider.isBlank()) {</span>
+<span class="nc bnc" id="L97" title="All 6 branches missed.">            if (requireProvider || user.baseUrl() == null || user.baseUrl().isBlank())</span>
+<span class="nc" id="L98">                throw ApiFailure.invalid();</span>
+<span class="nc" id="L99">            return &quot;custom&quot;;</span>
+        }
+<span class="fc" id="L101">        String normalized = rawProvider.trim().toLowerCase(Locale.ROOT);</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">        if (!Set.of(&quot;gemini&quot;, &quot;openai&quot;, &quot;nvidia&quot;, &quot;custom&quot;).contains(normalized))</span>
+<span class="fc" id="L103">            throw ApiFailure.invalid();</span>
+<span class="fc" id="L104">        return normalized;</span>
+    }
+
+    public Connection resolveUserConnection(
+            UserOverride user, Integer maxOutputOverride, boolean requireProvider) {
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        if (user == null</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">                || user.apiKey() == null</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">                || !user.apiKey().matches(KEY_REGEX)</span>
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">                || user.model() == null</span>
+<span class="fc bfc" id="L113" title="All 2 branches covered.">                || !user.model().matches(MODEL_REGEX)) {</span>
+<span class="fc" id="L114">            throw ApiFailure.invalid();</span>
+        }
+<span class="fc" id="L116">        String normalizedProvider = normalizeUserProvider(user, requireProvider);</span>
+        String resolvedBase =
+<span class="pc bpc" id="L118" title="1 of 5 branches missed.">                switch (normalizedProvider) {</span>
+<span class="fc" id="L119">                    case &quot;gemini&quot; -&gt; resolvePresetBase(GEMINI_BASE, user.baseUrl());</span>
+<span class="fc" id="L120">                    case &quot;openai&quot; -&gt; resolvePresetBase(OPENAI_BASE, user.baseUrl());</span>
+<span class="fc" id="L121">                    case &quot;nvidia&quot; -&gt; resolvePresetBase(NVIDIA_BASE, user.baseUrl());</span>
+<span class="fc" id="L122">                    case &quot;custom&quot; -&gt; validateCustomBaseUrl(user.baseUrl());</span>
+<span class="pc" id="L123">                    default -&gt; throw ApiFailure.invalid();</span>
+                };
+<span class="fc" id="L125">        int seconds = safeBounded(timeout, 1, 20, 8);</span>
+        int maxOutput =
+<span class="fc bfc" id="L127" title="All 2 branches covered.">                maxOutputOverride != null ? maxOutputOverride : safeBounded(output, 1, 512, 512);</span>
+<span class="fc" id="L128">        int maxInput = safeBounded(input, 1, 6000, 6000);</span>
+<span class="fc" id="L129">        return new Connection(</span>
+<span class="fc" id="L130">                URI.create(resolvedBase + &quot;/chat/completions&quot;),</span>
+<span class="fc" id="L131">                user.model(),</span>
+<span class="fc" id="L132">                user.apiKey(),</span>
+<span class="fc" id="L133">                Duration.ofSeconds(seconds),</span>
+                maxOutput,
+                maxInput,
+                true);
+    }
+
+    private static String resolvePresetBase(String preset, String suppliedBase) {
+<span class="fc bfc" id="L140" title="All 4 branches covered.">        if (suppliedBase != null &amp;&amp; !suppliedBase.isBlank()) {</span>
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">            if (hasWhitespace(suppliedBase)</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">                    || !stripSingleTrailingSlash(suppliedBase).equals(preset)) {</span>
+<span class="fc" id="L143">                throw ApiFailure.invalid();</span>
+            }
+        }
+<span class="fc" id="L146">        return preset;</span>
+    }
+
+    private static String validateCustomBaseUrl(String rawUrl) {
+<span class="pc bpc" id="L150" title="3 of 6 branches missed.">        if (rawUrl == null || rawUrl.isBlank() || hasWhitespace(rawUrl)) throw ApiFailure.invalid();</span>
+        try {
+<span class="fc" id="L152">            URI base = URI.create(rawUrl);</span>
+            String scheme =
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">                    base.getScheme() == null ? null : base.getScheme().toLowerCase(Locale.ROOT);</span>
+<span class="fc" id="L155">            String host = base.getHost();</span>
+<span class="fc" id="L156">            String authority = base.getRawAuthority();</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">            if (host == null</span>
+<span class="pc bpc" id="L158" title="2 of 4 branches missed.">                    || host.isBlank()</span>
+                    || authority == null
+<span class="fc bfc" id="L160" title="All 2 branches covered.">                    || authority.contains(&quot;@&quot;)</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">                    || authority.contains(&quot;%&quot;)</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">                    || authority.endsWith(&quot;:&quot;)) {</span>
+<span class="fc" id="L163">                throw ApiFailure.invalid();</span>
+            }
+<span class="pc bpc" id="L165" title="1 of 4 branches missed.">            if (!&quot;https&quot;.equals(scheme) &amp;&amp; !&quot;http&quot;.equals(scheme)) {</span>
+<span class="nc" id="L166">                throw ApiFailure.invalid();</span>
+            }
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">            if (base.getRawUserInfo() != null</span>
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">                    || base.getUserInfo() != null</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">                    || base.getRawQuery() != null</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">                    || base.getQuery() != null</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">                    || base.getRawFragment() != null</span>
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">                    || base.getFragment() != null</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">                    || base.getPort() == 0</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">                    || base.getPort() &gt; 65535</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                    || base.getRawPath() == null) {</span>
+<span class="fc" id="L177">                throw ApiFailure.invalid();</span>
+            }
+<span class="fc" id="L179">            String path = stripSingleTrailingSlash(base.getRawPath());</span>
+<span class="fc bfc" id="L180" title="All 6 branches covered.">            if (path.contains(&quot;%&quot;) || path.contains(&quot;..&quot;) || path.contains(&quot;//&quot;))</span>
+<span class="fc" id="L181">                throw ApiFailure.invalid();</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">            if (!(path.endsWith(&quot;/v1&quot;)</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">                    || path.endsWith(&quot;/v1beta/openai&quot;)</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">                    || path.endsWith(&quot;/openai&quot;))) {</span>
+<span class="fc" id="L185">                throw ApiFailure.invalid();</span>
+            }
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            if (OutboundEndpointGuard.isBlockedHost(host)) {</span>
+<span class="fc" id="L188">                throw OutboundEndpointGuard.blockedEndpoint();</span>
+            }
+<span class="fc bfc" id="L190" title="All 2 branches covered.">            if (!&quot;https&quot;.equals(scheme)) {</span>
+<span class="fc" id="L191">                throw ApiFailure.invalid();</span>
+            }
+<span class="fc" id="L193">            return scheme + &quot;://&quot; + authority + path;</span>
+<span class="nc" id="L194">        } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L195">            throw ApiFailure.invalid();</span>
+        }
+    }
+
+    private static boolean hasWhitespace(String value) {
+<span class="fc" id="L200">        return value.chars().anyMatch(Character::isWhitespace);</span>
+    }
+
+    private static String stripSingleTrailingSlash(String value) {
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        return value.endsWith(&quot;/&quot;) ? value.substring(0, value.length() - 1) : value;</span>
+    }
+
+    // Validate on assistant use so missing or invalid chat settings do not break readiness.
+    public Connection requireConfigured() {
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        if (!&quot;openai&quot;.equals(provider)) throw new ApiFailure(503, &quot;ASSISTANT_PROVIDER_UNSUPPORTED&quot;);</span>
+        try {
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">            if (key == null</span>
+<span class="pc bpc" id="L212" title="1 of 4 branches missed.">                    || !key.matches(KEY_REGEX)</span>
+                    || model == null
+<span class="fc bfc" id="L214" title="All 2 branches covered.">                    || !model.matches(MODEL_REGEX)) throw new IllegalArgumentException();</span>
+<span class="fc" id="L215">            URI base = URI.create(baseUrl);</span>
+<span class="fc" id="L216">            String path = base.getRawPath().replaceAll(&quot;/$&quot;, &quot;&quot;);</span>
+<span class="fc" id="L217">            boolean local = List.of(&quot;127.0.0.1&quot;, &quot;localhost&quot;, &quot;[::1]&quot;).contains(base.getHost());</span>
+<span class="fc" id="L218">            boolean google =</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">                    &quot;https&quot;.equals(base.getScheme())</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">                            &amp;&amp; &quot;generativelanguage.googleapis.com&quot;.equalsIgnoreCase(base.getHost())</span>
+<span class="pc bpc" id="L221" title="1 of 4 branches missed.">                            &amp;&amp; (base.getPort() == -1 || base.getPort() == 443)</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">                            &amp;&amp; path.equals(&quot;/v1beta/openai&quot;);</span>
+<span class="pc bpc" id="L223" title="1 of 6 branches missed.">            if (!(&quot;https&quot;.equals(base.getScheme()) || (&quot;http&quot;.equals(base.getScheme()) &amp;&amp; local))</span>
+<span class="pc bpc" id="L224" title="1 of 2 branches missed.">                    || base.getHost() == null</span>
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">                    || base.getUserInfo() != null</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">                    || base.getRawQuery() != null</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">                    || base.getRawFragment() != null</span>
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">                    || base.getPort() == 0</span>
+<span class="fc bfc" id="L229" title="All 4 branches covered.">                    || base.getPort() &gt; 65535</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">                    || (!google &amp;&amp; !path.endsWith(&quot;/v1&quot;))</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">                    || path.contains(&quot;%&quot;)</span>
+<span class="pc bpc" id="L232" title="1 of 2 branches missed.">                    || path.contains(&quot;..&quot;)</span>
+<span class="pc bpc" id="L233" title="1 of 2 branches missed.">                    || path.contains(&quot;//&quot;)) throw new IllegalArgumentException();</span>
+<span class="fc" id="L234">            int seconds = bounded(timeout, 1, 20),</span>
+<span class="fc" id="L235">                    maxOutput = bounded(output, 1, 512),</span>
+<span class="fc" id="L236">                    maxInput = bounded(input, 1, 6000);</span>
+<span class="fc" id="L237">            return new Connection(</span>
+<span class="fc" id="L238">                    URI.create(baseUrl.replaceAll(&quot;/$&quot;, &quot;&quot;) + &quot;/chat/completions&quot;),</span>
+                    model,
+                    key,
+<span class="fc" id="L241">                    Duration.ofSeconds(seconds),</span>
+                    maxOutput,
+                    maxInput,
+                    false);
+<span class="fc" id="L245">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L246">            throw new ApiFailure(503, &quot;ASSISTANT_NOT_CONFIGURED&quot;);</span>
+        }
+    }
+
+    private int bounded(String value, int minimum, int maximum) {
+<span class="fc" id="L251">        int number = Integer.parseInt(value);</span>
+<span class="pc bpc" id="L252" title="1 of 4 branches missed.">        if (number &lt; minimum || number &gt; maximum) throw new IllegalArgumentException();</span>
+<span class="fc" id="L253">        return number;</span>
+    }
+
+    private int safeBounded(String value, int minimum, int maximum, int fallback) {
+        try {
+<span class="fc" id="L258">            return bounded(value, minimum, maximum);</span>
+<span class="nc" id="L259">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L260">            return fallback;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SessionOperations.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.repository</a> &gt; <span class="el_source">SessionOperations.java</span></div><h1>SessionOperations.java</h1><pre class="source lang-java linenums">package com.cooklens.repository;
+
+import com.cooklens.dto.AssistantModels.Action;
+import com.cooklens.exception.ApiFailure;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.security.MessageDigest;
+import java.sql.*;
+import java.util.*;
+
+public final class SessionOperations {
+    private SessionOperations() {}
+
+<span class="fc" id="L13">    private static final ObjectMapper MAPPER = new ObjectMapper();</span>
+
+<span class="fc" id="L15">    public record Operation(</span>
+            String id,
+            String kind,
+            String fingerprint,
+            long expectedVersion,
+            long createdAt,
+            Long deadline,
+            String status,
+            Long committedVersion,
+            Integer errorStatus,
+            String errorCode,
+            String commandText) {}
+
+    public static String fingerprint(String kind, String value, long expectedVersion) {
+        try {
+<span class="fc" id="L30">            byte[] canonical = MAPPER.writeValueAsBytes(List.of(kind, value, expectedVersion));</span>
+<span class="fc" id="L31">            return HexFormat.of().formatHex(MessageDigest.getInstance(&quot;SHA-256&quot;).digest(canonical));</span>
+<span class="nc" id="L32">        } catch (Exception e) {</span>
+<span class="nc" id="L33">            throw unavailable();</span>
+        }
+    }
+
+    public static String actionFingerprint(Action action, long expectedVersion) {
+<span class="fc" id="L38">        return fingerprint(&quot;action&quot;, action.name(), expectedVersion);</span>
+    }
+
+    public static void completedAction(
+            Connection c, String session, String operation, Action action, long expected, long now)
+            throws SQLException {
+<span class="fc" id="L44">        try (var insert =</span>
+<span class="fc" id="L45">                c.prepareStatement(</span>
+                        &quot;&quot;&quot;
+INSERT INTO session_operations(session_id,operation_id,kind,fingerprint,expected_version,created_at,status,committed_version)
+VALUES (?,?,'action',?,?,?,'completed',?)
+&quot;&quot;&quot;)) {
+<span class="fc" id="L50">            insert.setString(1, session);</span>
+<span class="fc" id="L51">            insert.setString(2, operation);</span>
+<span class="fc" id="L52">            insert.setString(3, actionFingerprint(action, expected));</span>
+<span class="fc" id="L53">            insert.setLong(4, expected);</span>
+<span class="fc" id="L54">            insert.setLong(5, now);</span>
+<span class="fc" id="L55">            insert.setLong(6, expected + 1);</span>
+<span class="fc" id="L56">            insert.executeUpdate();</span>
+        }
+<span class="fc" id="L58">    }</span>
+
+    public static List&lt;Operation&gt; read(Connection c, String session) throws SQLException {
+<span class="fc" id="L61">        var operations = new ArrayList&lt;Operation&gt;();</span>
+<span class="fc" id="L62">        try (var query =</span>
+<span class="fc" id="L63">                c.prepareStatement(&quot;SELECT * FROM session_operations WHERE session_id=?&quot;)) {</span>
+<span class="fc" id="L64">            query.setString(1, session);</span>
+<span class="fc" id="L65">            try (var rows = query.executeQuery()) {</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">                while (rows.next())</span>
+<span class="fc" id="L67">                    operations.add(</span>
+                            new Operation(
+<span class="fc" id="L69">                                    text(rows, &quot;operation_id&quot;),</span>
+<span class="fc" id="L70">                                    text(rows, &quot;kind&quot;),</span>
+<span class="fc" id="L71">                                    text(rows, &quot;fingerprint&quot;),</span>
+<span class="fc" id="L72">                                    integer(rows, &quot;expected_version&quot;),</span>
+<span class="fc" id="L73">                                    integer(rows, &quot;created_at&quot;),</span>
+<span class="fc" id="L74">                                    nullableInteger(rows, &quot;deadline&quot;),</span>
+<span class="fc" id="L75">                                    text(rows, &quot;status&quot;),</span>
+<span class="fc" id="L76">                                    nullableInteger(rows, &quot;committed_version&quot;),</span>
+<span class="fc" id="L77">                                    nullableInt(rows, &quot;error_status&quot;),</span>
+<span class="fc" id="L78">                                    nullableText(rows, &quot;error_code&quot;),</span>
+<span class="fc" id="L79">                                    nullableText(rows, &quot;command_text&quot;)));</span>
+            }
+        }
+<span class="fc" id="L82">        return operations;</span>
+    }
+
+    public static void completedCommand(
+            Connection c, String session, String operation, String text, long expected, long now)
+            throws SQLException {
+<span class="fc" id="L88">        try (var insert =</span>
+<span class="fc" id="L89">                c.prepareStatement(</span>
+                        &quot;&quot;&quot;
+INSERT INTO session_operations(session_id,operation_id,kind,fingerprint,expected_version,created_at,status,committed_version,command_text)
+VALUES (?,?,'message_action',?,?,?,'completed',?,?)
+&quot;&quot;&quot;)) {
+<span class="fc" id="L94">            insert.setString(1, session);</span>
+<span class="fc" id="L95">            insert.setString(2, operation);</span>
+<span class="fc" id="L96">            insert.setString(3, fingerprint(&quot;message_action&quot;, text, expected));</span>
+<span class="fc" id="L97">            insert.setLong(4, expected);</span>
+<span class="fc" id="L98">            insert.setLong(5, now);</span>
+<span class="fc" id="L99">            insert.setLong(6, expected + 1);</span>
+<span class="fc" id="L100">            insert.setString(7, text);</span>
+<span class="fc" id="L101">            insert.executeUpdate();</span>
+        }
+<span class="fc" id="L103">    }</span>
+
+    public static String text(ResultSet row, String field) throws SQLException {
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (row.getObject(field) instanceof String value) return value;</span>
+<span class="nc" id="L107">        throw unavailable();</span>
+    }
+
+    public static long integer(ResultSet row, String field) throws SQLException {
+<span class="fc" id="L111">        Object value = row.getObject(field);</span>
+<span class="pc bpc" id="L112" title="1 of 4 branches missed.">        if (value instanceof Integer || value instanceof Long) return ((Number) value).longValue();</span>
+<span class="nc" id="L113">        throw unavailable();</span>
+    }
+
+    public static Long nullableInteger(ResultSet row, String field) throws SQLException {
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        return row.getObject(field) == null ? null : integer(row, field);</span>
+    }
+
+    private static Integer nullableInt(ResultSet row, String field) throws SQLException {
+<span class="fc" id="L121">        Long value = nullableInteger(row, field);</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        return value == null ? null : Math.toIntExact(value);</span>
+    }
+
+    public static String nullableText(ResultSet row, String field) throws SQLException {
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        return row.getObject(field) == null ? null : text(row, field);</span>
+    }
+
+    private static ApiFailure unavailable() {
+<span class="nc" id="L130">        return new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

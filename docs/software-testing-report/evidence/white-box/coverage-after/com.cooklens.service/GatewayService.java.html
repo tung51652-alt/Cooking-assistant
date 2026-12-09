@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GatewayService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">GatewayService.java</span></div><h1>GatewayService.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import com.cooklens.client.*;
+import com.cooklens.config.RuntimeContract;
+import com.cooklens.dto.ApiModels.*;
+import com.cooklens.exception.ApiFailure;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Validator;
+import java.net.URI;
+import java.text.Normalizer;
+import java.util.*;
+import org.springframework.stereotype.Service;
+
+@Service
+public class GatewayService {
+    private static final double MIN_VISION_CONFIDENCE = 0.65;
+    private final RuntimeContract contract;
+    private final VisionClient vision;
+    private final RecipesClient recipes;
+    private final Validator validator;
+    private final ObjectMapper mapper;
+
+    public GatewayService(
+            RuntimeContract contract,
+            VisionClient vision,
+            RecipesClient recipes,
+            Validator validator,
+<span class="nc" id="L29">            ObjectMapper mapper) {</span>
+<span class="nc" id="L30">        this.contract = contract;</span>
+<span class="nc" id="L31">        this.vision = vision;</span>
+<span class="nc" id="L32">        this.recipes = recipes;</span>
+<span class="nc" id="L33">        this.validator = validator;</span>
+<span class="nc" id="L34">        this.mapper = mapper;</span>
+<span class="nc" id="L35">    }</span>
+
+    private &lt;T&gt; T valid(T result) {
+<span class="nc bnc" id="L38" title="All 4 branches missed.">        contract.require(result != null &amp;&amp; validator.validate(result).isEmpty());</span>
+<span class="nc" id="L39">        return result;</span>
+    }
+
+    public PredictionResponse predict(byte[] image, String mime, String id) {
+<span class="nc" id="L43">        var result = valid(vision.predict(image, mime, id));</span>
+<span class="nc" id="L44">        contract.require(</span>
+<span class="nc bnc" id="L45" title="All 2 branches missed.">                contract.supportsVisionModel(result.modelVersion())</span>
+<span class="nc bnc" id="L46" title="All 2 branches missed.">                        &amp;&amp; contract.taxonomyVersion.equals(result.taxonomyVersion()));</span>
+<span class="nc" id="L47">        var seen = new HashSet&lt;Integer&gt;();</span>
+<span class="nc" id="L48">        double sum = 0;</span>
+<span class="nc" id="L49">        Prediction previous = null;</span>
+<span class="nc bnc" id="L50" title="All 2 branches missed.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L51">            var p = result.predictions().get(i);</span>
+<span class="nc" id="L52">            var dish = contract.dishes.get(p.classId());</span>
+<span class="nc" id="L53">            contract.require(</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">                    p.rank() == i + 1</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">                            &amp;&amp; seen.add(p.classId())</span>
+<span class="nc bnc" id="L56" title="All 2 branches missed.">                            &amp;&amp; Double.isFinite(p.confidence())</span>
+<span class="nc bnc" id="L57" title="All 2 branches missed.">                            &amp;&amp; dish.normalizedDish().equals(p.normalizedDish())</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">                            &amp;&amp; dish.displayName().equals(p.displayName()));</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">            if (previous != null)</span>
+<span class="nc" id="L60">                contract.require(</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">                        previous.confidence() &gt; p.confidence()</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                                || (previous.confidence() == p.confidence()</span>
+<span class="nc bnc" id="L63" title="All 2 branches missed.">                                        &amp;&amp; previous.classId() &lt; p.classId()));</span>
+<span class="nc" id="L64">            sum += p.confidence();</span>
+<span class="nc" id="L65">            previous = p;</span>
+        }
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        contract.require(sum &lt;= 1.000001);</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        if (contract.modelVersion.equals(result.modelVersion())</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">                &amp;&amp; result.predictions().get(0).confidence() &lt; MIN_VISION_CONFIDENCE) {</span>
+<span class="nc" id="L70">            throw new ApiFailure(422, &quot;LOW_CONFIDENCE_PREDICTION&quot;);</span>
+        }
+<span class="nc" id="L72">        return new PredictionResponse(</span>
+                contract.apiVersion,
+                id,
+<span class="nc" id="L75">                result.modelVersion(),</span>
+<span class="nc" id="L76">                result.taxonomyVersion(),</span>
+<span class="nc" id="L77">                result.predictions());</span>
+    }
+
+    public DishesResponse dishes(String id) {
+<span class="nc" id="L81">        var result = valid(recipes.dishes(id));</span>
+<span class="nc" id="L82">        contract.require(</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">                contract.taxonomyVersion.equals(result.taxonomyVersion())</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">                        &amp;&amp; contract.dishes.equals(result.dishes()));</span>
+<span class="nc" id="L85">        return new DishesResponse(</span>
+<span class="nc" id="L86">                contract.apiVersion, id, result.taxonomyVersion(), result.dishes());</span>
+    }
+
+    public SearchRequest parseSearch(byte[] bytes) {
+        try {
+<span class="nc" id="L91">            JsonNode value = mapper.readTree(bytes);</span>
+<span class="nc bnc" id="L92" title="All 4 branches missed.">            if (value == null || !value.isObject()) throw ApiFailure.invalid();</span>
+<span class="nc" id="L93">            var fields = value.fieldNames();</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">            while (fields.hasNext())</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">                if (!Set.of(&quot;confirmed_dish&quot;, &quot;top_k&quot;, &quot;query&quot;).contains(fields.next()))</span>
+<span class="nc" id="L96">                    throw ApiFailure.invalid();</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">            if (!value.path(&quot;confirmed_dish&quot;).isTextual()) throw ApiFailure.invalid();</span>
+<span class="nc" id="L98">            String dish = value.path(&quot;confirmed_dish&quot;).textValue();</span>
+<span class="nc" id="L99">            contract.requireDish(dish);</span>
+<span class="nc" id="L100">            int top = 3;</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">            if (value.has(&quot;top_k&quot;)) {</span>
+<span class="nc bnc" id="L102" title="All 4 branches missed.">                if (!value.get(&quot;top_k&quot;).isIntegralNumber() || !value.get(&quot;top_k&quot;).canConvertToInt())</span>
+<span class="nc" id="L103">                    throw ApiFailure.invalid();</span>
+<span class="nc" id="L104">                top = value.get(&quot;top_k&quot;).intValue();</span>
+            }
+<span class="nc bnc" id="L106" title="All 4 branches missed.">            if (top &lt; 1 || top &gt; 3) throw ApiFailure.invalid();</span>
+<span class="nc" id="L107">            String query = null;</span>
+<span class="nc bnc" id="L108" title="All 2 branches missed.">            if (value.hasNonNull(&quot;query&quot;)) {</span>
+<span class="nc bnc" id="L109" title="All 2 branches missed.">                if (!value.get(&quot;query&quot;).isTextual()) throw ApiFailure.invalid();</span>
+<span class="nc" id="L110">                query =</span>
+<span class="nc" id="L111">                        Normalizer.normalize(</span>
+<span class="nc" id="L112">                                stripWhitespace(value.get(&quot;query&quot;).textValue()),</span>
+                                Normalizer.Form.NFC);
+<span class="nc bnc" id="L114" title="All 2 branches missed.">                if (query.codePointCount(0, query.length()) &gt; 200) throw ApiFailure.invalid();</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">                if (query.isBlank()) query = null;</span>
+            }
+<span class="nc" id="L117">            return new SearchRequest(dish, top, query);</span>
+<span class="nc" id="L118">        } catch (java.io.IOException e) {</span>
+<span class="nc" id="L119">            throw ApiFailure.invalid();</span>
+        }
+    }
+
+    public SearchResponse search(SearchRequest search, String id) {
+<span class="nc" id="L124">        var result = valid(recipes.search(search, id));</span>
+<span class="nc" id="L125">        contract.require(</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">                contract.corpusVersion.equals(result.corpusVersion())</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">                        &amp;&amp; contract.embeddingVersion.equals(result.embeddingVersion())</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                        &amp;&amp; contract.taxonomyVersion.equals(result.taxonomyVersion())</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">                        &amp;&amp; search.confirmedDish().equals(result.confirmedDish())</span>
+<span class="nc bnc" id="L130" title="All 2 branches missed.">                        &amp;&amp; result.recipes().size() &lt;= search.topK());</span>
+<span class="nc" id="L131">        var seen = new HashSet&lt;String&gt;();</span>
+<span class="nc" id="L132">        RecipeSummary previous = null;</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">        for (int i = 0; i &lt; result.recipes().size(); i++) {</span>
+<span class="nc" id="L134">            var r = result.recipes().get(i);</span>
+<span class="nc" id="L135">            baseRecipe(r.id(), r.normalizedDish(), r.language(), r.cuisine(), r.source());</span>
+<span class="nc" id="L136">            contract.require(</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">                    search.confirmedDish().equals(r.normalizedDish())</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">                            &amp;&amp; r.rank() == i + 1</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">                            &amp;&amp; seen.add(r.id())</span>
+<span class="nc bnc" id="L140" title="All 2 branches missed.">                            &amp;&amp; Double.isFinite(r.retrievalScore()));</span>
+<span class="nc bnc" id="L141" title="All 2 branches missed.">            if (previous != null)</span>
+<span class="nc" id="L142">                contract.require(</span>
+<span class="nc bnc" id="L143" title="All 2 branches missed.">                        previous.retrievalScore() &gt; r.retrievalScore()</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">                                || (previous.retrievalScore() == r.retrievalScore()</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">                                        &amp;&amp; previous.id().compareTo(r.id()) &lt; 0));</span>
+<span class="nc" id="L146">            previous = r;</span>
+        }
+<span class="nc" id="L148">        return new SearchResponse(</span>
+                contract.apiVersion,
+                id,
+<span class="nc" id="L151">                result.corpusVersion(),</span>
+<span class="nc" id="L152">                result.embeddingVersion(),</span>
+<span class="nc" id="L153">                result.taxonomyVersion(),</span>
+<span class="nc" id="L154">                result.confirmedDish(),</span>
+<span class="nc" id="L155">                result.recipes());</span>
+    }
+
+    public DetailResponse detail(String recipeId, String id) {
+<span class="nc bnc" id="L159" title="All 2 branches missed.">        if (!recipeId.matches(&quot;[a-z0-9][a-z0-9_-]{0,79}&quot;)) throw ApiFailure.invalid();</span>
+<span class="nc" id="L160">        var result = valid(recipes.detail(recipeId, id));</span>
+<span class="nc" id="L161">        contract.require(</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                contract.corpusVersion.equals(result.corpusVersion())</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">                        &amp;&amp; recipeId.equals(result.recipe().id()));</span>
+<span class="nc" id="L164">        var r = result.recipe();</span>
+<span class="nc" id="L165">        validateRecipeSnapshot(recipeId, r);</span>
+<span class="nc" id="L166">        return new DetailResponse(contract.apiVersion, id, result.corpusVersion(), r);</span>
+    }
+
+    void validateRecipeSnapshot(String recipeId, Recipe r) {
+<span class="nc" id="L170">        valid(r);</span>
+<span class="nc" id="L171">        contract.require(recipeId.equals(r.id()));</span>
+<span class="nc" id="L172">        baseRecipe(r.id(), r.normalizedDish(), r.language(), r.cuisine(), r.source());</span>
+<span class="nc bnc" id="L173" title="All 2 branches missed.">        for (int i = 0; i &lt; r.instructions().size(); i++)</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">            contract.require(r.instructions().get(i).step() == i + 1);</span>
+<span class="nc" id="L175">    }</span>
+
+    private void baseRecipe(
+            String id, String dish, String language, String cuisine, Source source) {
+<span class="nc" id="L179">        contract.require(</span>
+<span class="nc bnc" id="L180" title="All 2 branches missed.">                id.matches(&quot;[a-z0-9][a-z0-9_-]{0,79}&quot;)</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">                        &amp;&amp; contract.dishes.stream().anyMatch(d -&gt; d.normalizedDish().equals(dish))</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">                        &amp;&amp; &quot;vi&quot;.equals(language)</span>
+<span class="nc bnc" id="L183" title="All 2 branches missed.">                        &amp;&amp; &quot;vietnamese&quot;.equals(cuisine));</span>
+<span class="nc" id="L184">        safeUrl(source.url());</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">        if (source.revisionUrl() != null) safeUrl(source.revisionUrl());</span>
+<span class="nc" id="L186">    }</span>
+
+    private void safeUrl(String value) {
+        try {
+<span class="nc" id="L190">            var uri = URI.create(value);</span>
+<span class="nc" id="L191">            contract.require(</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">                    Set.of(&quot;http&quot;, &quot;https&quot;).contains(uri.getScheme())</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">                            &amp;&amp; uri.getHost() != null</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">                            &amp;&amp; uri.getUserInfo() == null);</span>
+<span class="nc" id="L195">        } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L196">            throw ApiFailure.unavailable();</span>
+<span class="nc" id="L197">        }</span>
+<span class="nc" id="L198">    }</span>
+
+    private String stripWhitespace(String value) {
+<span class="nc" id="L201">        int start = 0, end = value.length();</span>
+<span class="nc bnc" id="L202" title="All 4 branches missed.">        while (start &lt; end &amp;&amp; whitespace(value.codePointAt(start)))</span>
+<span class="nc" id="L203">            start += Character.charCount(value.codePointAt(start));</span>
+<span class="nc bnc" id="L204" title="All 4 branches missed.">        while (end &gt; start &amp;&amp; whitespace(value.codePointBefore(end)))</span>
+<span class="nc" id="L205">            end -= Character.charCount(value.codePointBefore(end));</span>
+<span class="nc" id="L206">        return value.substring(start, end);</span>
+    }
+
+    private boolean whitespace(int point) {
+        // Match Python str.strip used by recipes, including non-breaking spaces and NEL.
+<span class="nc bnc" id="L211" title="All 6 branches missed.">        return Character.isWhitespace(point) || Character.isSpaceChar(point) || point == 0x85;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SessionStore.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.repository</a> &gt; <span class="el_source">SessionStore.java</span></div><h1>SessionStore.java</h1><pre class="source lang-java linenums">package com.cooklens.repository;
+
+import com.cooklens.dto.AssistantModels.Action;
+import com.cooklens.exception.ApiFailure;
+import java.nio.file.*;
+import java.sql.*;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class SessionStore {
+    private final Path path;
+    private boolean initialized;
+
+<span class="fc" id="L16">    public SessionStore(@Value(&quot;${cooklens.assistant-db-path}&quot;) String path) {</span>
+<span class="fc" id="L17">        this.path = Path.of(path).toAbsolutePath().normalize();</span>
+<span class="fc" id="L18">    }</span>
+
+    @FunctionalInterface
+    public interface Work&lt;T&gt; {
+        T run(Connection connection) throws Exception;
+    }
+
+    private Connection open() throws SQLException {
+<span class="fc" id="L26">        var connection = DriverManager.getConnection(&quot;jdbc:sqlite:&quot; + path);</span>
+<span class="fc" id="L27">        try (var statement = connection.createStatement()) {</span>
+<span class="fc" id="L28">            statement.execute(&quot;PRAGMA busy_timeout=2000&quot;);</span>
+<span class="fc" id="L29">            statement.execute(&quot;PRAGMA foreign_keys=ON&quot;);</span>
+<span class="nc" id="L30">        } catch (SQLException e) {</span>
+<span class="nc" id="L31">            connection.close();</span>
+<span class="nc" id="L32">            throw e;</span>
+<span class="fc" id="L33">        }</span>
+<span class="fc" id="L34">        return connection;</span>
+    }
+
+    private synchronized void initialize() throws Exception {
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (initialized) return;</span>
+<span class="fc" id="L39">        Files.createDirectories(path.getParent());</span>
+<span class="fc" id="L40">        try (var connection = open();</span>
+<span class="fc" id="L41">                var statement = connection.createStatement()) {</span>
+<span class="fc" id="L42">            statement.execute(&quot;BEGIN IMMEDIATE&quot;);</span>
+            try {
+                int version;
+<span class="fc" id="L45">                try (var result = statement.executeQuery(&quot;PRAGMA user_version&quot;)) {</span>
+<span class="fc" id="L46">                    result.next();</span>
+<span class="fc" id="L47">                    version = result.getInt(1);</span>
+                }
+<span class="pc bpc" id="L49" title="1 of 4 branches missed.">                if (version &lt; 0 || version &gt; 3)</span>
+<span class="fc" id="L50">                    throw new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">                if (version == 0) {</span>
+<span class="fc" id="L52">                    statement.execute(</span>
+                            &quot;&quot;&quot;
+CREATE TABLE sessions (
+    id TEXT PRIMARY KEY, create_operation TEXT NOT NULL UNIQUE,
+    recipe_id TEXT NOT NULL, corpus_version TEXT NOT NULL, recipe_json TEXT NOT NULL,
+    status TEXT NOT NULL, current_step INTEGER NOT NULL, version INTEGER NOT NULL,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)
+&quot;&quot;&quot;);
+<span class="fc" id="L60">                    statement.execute(</span>
+                            &quot;&quot;&quot;
+CREATE TABLE session_actions (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    operation_id TEXT NOT NULL, action TEXT NOT NULL, expected_version INTEGER NOT NULL,
+    version INTEGER NOT NULL, current_step INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY(session_id, operation_id))
+&quot;&quot;&quot;);
+<span class="fc" id="L68">                    statement.execute(&quot;CREATE INDEX sessions_expiry ON sessions(expires_at)&quot;);</span>
+                }
+<span class="fc bfc" id="L70" title="All 2 branches covered.">                if (version &lt; 2) migrateChat(connection);</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">                if (version &lt; 3) migrateAdmission(connection);</span>
+<span class="fc" id="L72">                statement.execute(&quot;COMMIT&quot;);</span>
+<span class="fc" id="L73">                initialized = true;</span>
+<span class="fc" id="L74">            } catch (Exception e) {</span>
+<span class="fc" id="L75">                statement.execute(&quot;ROLLBACK&quot;);</span>
+<span class="fc" id="L76">                throw e;</span>
+<span class="fc" id="L77">            }</span>
+        }
+<span class="fc" id="L79">    }</span>
+
+    private void migrateAdmission(Connection c) throws SQLException {
+<span class="fc" id="L82">        try (var statement = c.createStatement()) {</span>
+<span class="fc" id="L83">            statement.execute(&quot;ALTER TABLE session_operations ADD COLUMN command_text TEXT&quot;);</span>
+<span class="fc" id="L84">            statement.execute(</span>
+                    &quot;&quot;&quot;
+CREATE TABLE llm_calls (
+    call_key TEXT PRIMARY KEY, session_key TEXT NOT NULL, month TEXT NOT NULL, admitted_at INTEGER NOT NULL,
+    model TEXT NOT NULL, reserved_micros INTEGER NOT NULL CHECK(reserved_micros&gt;=0),
+    charged_micros INTEGER CHECK(charged_micros&gt;=0), input_rate INTEGER NOT NULL CHECK(input_rate&gt;=0),
+    output_rate INTEGER NOT NULL CHECK(output_rate&gt;=0), input_tokens INTEGER CHECK(input_tokens&gt;=0),
+    output_tokens INTEGER CHECK(output_tokens&gt;=0), status TEXT NOT NULL CHECK(status IN ('reserved','settled','unknown')),
+    outcome TEXT,
+    CHECK((status='settled' AND charged_micros IS NOT NULL AND input_tokens IS NOT NULL AND output_tokens IS NOT NULL)
+    OR (status IN ('reserved','unknown') AND charged_micros IS NULL)))
+&quot;&quot;&quot;);
+<span class="fc" id="L96">            statement.execute(</span>
+                    &quot;CREATE INDEX llm_calls_session_time ON llm_calls(session_key,admitted_at)&quot;);
+<span class="fc" id="L98">            statement.execute(&quot;CREATE INDEX llm_calls_month ON llm_calls(month)&quot;);</span>
+<span class="fc" id="L99">            statement.execute(&quot;CREATE TABLE llm_budget_warnings(month TEXT PRIMARY KEY)&quot;);</span>
+<span class="fc" id="L100">            statement.execute(&quot;PRAGMA user_version=3&quot;);</span>
+        }
+<span class="fc" id="L102">    }</span>
+
+    private void migrateChat(Connection c) throws Exception {
+<span class="fc" id="L105">        try (var statement = c.createStatement()) {</span>
+            // Reject broken revision sequences before backfilling successful operation keys.
+<span class="fc" id="L107">            try (var rows =</span>
+<span class="fc" id="L108">                    statement.executeQuery(</span>
+                            &quot;&quot;&quot;
+SELECT 1 FROM sessions s WHERE typeof(s.version)&lt;&gt;'integer' OR s.version&lt;0 OR s.version&gt;100
+OR s.version&lt;&gt;(SELECT COUNT(*) FROM session_actions a WHERE a.session_id=s.id)
+UNION ALL
+SELECT 1 FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY version) AS ordinal
+FROM session_actions) WHERE typeof(version)&lt;&gt;'integer' OR version&lt;&gt;ordinal
+OR typeof(expected_version)&lt;&gt;'integer' OR expected_version&lt;&gt;version-1
+LIMIT 1
+&quot;&quot;&quot;)) {
+<span class="fc bfc" id="L118" title="All 2 branches covered.">                if (rows.next()) throw new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+            }
+<span class="fc" id="L120">            statement.execute(</span>
+                    &quot;&quot;&quot;
+CREATE TABLE session_operations (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    operation_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('action','message','message_action')),
+    fingerprint TEXT NOT NULL, expected_version INTEGER NOT NULL CHECK(expected_version&gt;=0),
+    created_at INTEGER NOT NULL, deadline INTEGER,
+    status TEXT NOT NULL CHECK(status IN ('pending','completed','failed')),
+    committed_version INTEGER, error_status INTEGER, error_code TEXT,
+    PRIMARY KEY(session_id,operation_id), UNIQUE(session_id,committed_version),
+    CHECK((status='completed' AND committed_version IS NOT NULL AND committed_version=expected_version+1 AND error_status IS NULL AND error_code IS NULL)
+    OR (status='pending' AND committed_version IS NULL AND deadline IS NOT NULL AND error_status IS NULL AND error_code IS NULL)
+    OR (status='failed' AND committed_version IS NULL AND error_status IS NOT NULL AND error_code IS NOT NULL)))
+&quot;&quot;&quot;);
+<span class="fc" id="L134">            statement.execute(</span>
+                    &quot;CREATE UNIQUE INDEX session_pending_message ON session_operations(session_id)&quot;
+                            + &quot; WHERE status='pending'&quot;);
+<span class="fc" id="L137">            statement.execute(</span>
+                    &quot;&quot;&quot;
+CREATE TABLE session_chat_turns (
+    session_id TEXT NOT NULL, version INTEGER NOT NULL, operation_id TEXT NOT NULL,
+    expected_version INTEGER NOT NULL CHECK(version=expected_version+1),
+    user_text TEXT NOT NULL, assistant_text TEXT NOT NULL, created_at INTEGER NOT NULL,
+    provider TEXT NOT NULL, model TEXT NOT NULL, input_tokens INTEGER, output_tokens INTEGER,
+    PRIMARY KEY(session_id,version), UNIQUE(session_id,operation_id),
+    FOREIGN KEY(session_id,operation_id) REFERENCES session_operations(session_id,operation_id) ON DELETE CASCADE,
+    CHECK(input_tokens IS NULL OR input_tokens&gt;=0), CHECK(output_tokens IS NULL OR output_tokens&gt;=0))
+&quot;&quot;&quot;);
+<span class="fc" id="L148">            try (var actions = statement.executeQuery(&quot;SELECT * FROM session_actions&quot;)) {</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">                while (actions.next()) {</span>
+<span class="fc" id="L150">                    String id = SessionOperations.text(actions, &quot;operation_id&quot;);</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">                    if (!UUID.fromString(id).toString().equals(id))</span>
+<span class="nc" id="L152">                        throw new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+<span class="fc" id="L153">                    SessionOperations.completedAction(</span>
+                            c,
+<span class="fc" id="L155">                            SessionOperations.text(actions, &quot;session_id&quot;),</span>
+                            id,
+<span class="fc" id="L157">                            Action.valueOf(SessionOperations.text(actions, &quot;action&quot;)),</span>
+<span class="fc" id="L158">                            SessionOperations.integer(actions, &quot;expected_version&quot;),</span>
+<span class="fc" id="L159">                            SessionOperations.integer(actions, &quot;created_at&quot;));</span>
+<span class="fc" id="L160">                }</span>
+            }
+<span class="fc" id="L162">            statement.execute(&quot;PRAGMA user_version=2&quot;);</span>
+        }
+<span class="fc" id="L164">    }</span>
+
+    public &lt;T&gt; T transact(Work&lt;T&gt; work) {
+        try {
+<span class="fc" id="L168">            initialize();</span>
+<span class="fc" id="L169">            try (var connection = open();</span>
+<span class="fc" id="L170">                    var statement = connection.createStatement()) {</span>
+                // Lock before reading versions so competing writers cannot overwrite newer state.
+<span class="fc" id="L172">                statement.execute(&quot;BEGIN IMMEDIATE&quot;);</span>
+                try {
+<span class="fc" id="L174">                    T result = work.run(connection);</span>
+<span class="fc" id="L175">                    statement.execute(&quot;COMMIT&quot;);</span>
+<span class="fc" id="L176">                    return result;</span>
+<span class="fc" id="L177">                } catch (Exception e) {</span>
+<span class="fc" id="L178">                    statement.execute(&quot;ROLLBACK&quot;);</span>
+<span class="fc" id="L179">                    throw e;</span>
+                }
+            }
+<span class="fc" id="L182">        } catch (ApiFailure e) {</span>
+<span class="fc" id="L183">            throw e;</span>
+<span class="fc" id="L184">        } catch (Exception e) {</span>
+<span class="fc" id="L185">            throw new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

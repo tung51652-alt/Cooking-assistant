@@ -1,0 +1,86 @@
+@startuml
+!pragma layout elk
+skinparam backgroundColor #FFFFFF
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI"
+skinparam ArrowColor #334155
+skinparam ArrowFontColor #1E3A8A
+skinparam ArrowFontSize 11
+
+skinparam state {
+  BackgroundColor #E0F2FE
+  BorderColor #0369A1
+  FontColor #0F172A
+  FontSize 12
+  AttributeFontSize 11
+  BackgroundColor<<entry>> #DCFCE7
+  BorderColor<<entry>> #15803D
+  BackgroundColor<<decision>> #FEF3C7
+  BorderColor<<decision>> #B45309
+}
+
+state "1: Entry" as N1 <<entry>>
+N1 : parse(String text)
+
+state "2: Decision (L11)" as N2 <<decision>>
+N2 : if (text == null)
+
+state "3: Return (L11)" as N3
+N3 : return null
+N3 : P1 (WB-01)
+
+state "4: Normalize (L12–L13)" as N4
+N4 : Normalizer.normalize(text.trim(), NFC)
+N4 : .toLowerCase(Locale.ROOT)
+
+state "5: Switch (L12)" as N5 <<decision>>
+N5 : switch (normalized)
+
+state "6: Return (L14)" as N6
+N6 : Action.start
+N6 : P2 (WB-02, 08)
+
+state "7: Return (L15)" as N7
+N7 : Action.next
+N7 : P3 (WB-03, 09)
+
+state "8: Return (L16)" as N8
+N8 : Action.previous
+N8 : P4 (WB-04)
+
+state "9: Return (L17)" as N9
+N9 : Action.repeat
+N9 : P5 (WB-05)
+
+state "10: Return (L18)" as N10
+N10 : Action.finish
+N10 : P6 (WB-06)
+
+state "11: Return (L19)" as N11
+N11 : return null
+N11 : P7 (WB-07, 10–12)
+
+state "12: Exit" as N12 <<entry>>
+N12 : return to caller
+
+N1 --> N2
+N2 --> N4 : false
+N2 --> N3 : true
+N4 --> N5
+
+N5 --> N6 : "bắt đầu"
+N5 --> N7 : "bước tiếp"
+N5 --> N8 : "bước trước"
+N5 --> N9 : "nhắc lại"
+N5 --> N10 : "kết thúc"
+N5 --> N11 : default
+
+N6 --> N12
+N7 --> N12
+N8 --> N12
+N9 --> N12
+N10 --> N12
+N11 --> N12
+N3 --> N12
+@enduml

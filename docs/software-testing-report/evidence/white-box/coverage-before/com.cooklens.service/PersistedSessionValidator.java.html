@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PersistedSessionValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">PersistedSessionValidator.java</span></div><h1>PersistedSessionValidator.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import com.cooklens.dto.ApiModels.Recipe;
+import com.cooklens.dto.AssistantModels.*;
+import com.cooklens.exception.ApiFailure;
+import com.cooklens.repository.SessionOperations;
+import com.cooklens.repository.SessionOperations.Operation;
+import java.util.*;
+
+final class PersistedSessionValidator {
+<span class="fc" id="L11">    record State(</span>
+            String id,
+            String createOperation,
+            String recipeId,
+            String corpusVersion,
+            Recipe recipe,
+            Status status,
+            int currentStep,
+            long version,
+            long createdAt,
+            long updatedAt,
+            long expiresAt) {}
+
+<span class="fc" id="L24">    record Event(</span>
+            String operationId,
+            Action action,
+            long expectedVersion,
+            long version,
+            int currentStep,
+            long createdAt) {}
+
+<span class="fc" id="L32">    record Turn(</span>
+            String operationId,
+            long expectedVersion,
+            long version,
+            String userText,
+            String assistantText,
+            long createdAt,
+            String provider,
+            String model,
+            Long inputTokens,
+            Long outputTokens) {}
+
+    private final GatewayService gateway;
+    private final long lifetime;
+    private final int maxActions;
+
+<span class="fc" id="L48">    PersistedSessionValidator(GatewayService gateway, long lifetime, int maxActions) {</span>
+<span class="fc" id="L49">        this.gateway = gateway;</span>
+<span class="fc" id="L50">        this.lifetime = lifetime;</span>
+<span class="fc" id="L51">        this.maxActions = maxActions;</span>
+<span class="fc" id="L52">    }</span>
+
+    void validate(State state, List&lt;Event&gt; events) {
+<span class="fc" id="L55">        validate(state, events, List.of());</span>
+<span class="fc" id="L56">    }</span>
+
+    void validate(State state, List&lt;Event&gt; events, List&lt;Turn&gt; turns) {
+        try {
+<span class="fc" id="L60">            canonicalUuid(state.id());</span>
+<span class="fc" id="L61">            canonicalUuid(state.createOperation());</span>
+<span class="fc" id="L62">            require(</span>
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">                    state.corpusVersion() != null</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">                            &amp;&amp; !state.corpusVersion().isBlank()</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">                            &amp;&amp; state.corpusVersion().length() &lt;= 100);</span>
+            // Validate the pinned snapshot, without comparing its corpus version to today's
+            // manifest.
+<span class="fc" id="L68">            gateway.validateRecipeSnapshot(state.recipeId(), state.recipe());</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">            require(state.expiresAt() == Math.addExact(state.createdAt(), lifetime));</span>
+<span class="fc" id="L70">            require(</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">                    events.size() &lt;= maxActions</span>
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">                            &amp;&amp; turns.size() &lt;= 30</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">                            &amp;&amp; state.version() == events.size() + turns.size());</span>
+<span class="fc" id="L74">            var revisions = new TreeMap&lt;Long, Object&gt;();</span>
+<span class="pc bpc" id="L75" title="1 of 4 branches missed.">            for (var event : events) require(revisions.put(event.version(), event) == null);</span>
+<span class="pc bpc" id="L76" title="1 of 4 branches missed.">            for (var turn : turns) require(revisions.put(turn.version(), turn) == null);</span>
+<span class="fc" id="L77">            int step = 0, total = state.recipe().instructions().size();</span>
+<span class="fc" id="L78">            Status status = Status.ready;</span>
+<span class="fc" id="L79">            long updated = state.createdAt();</span>
+<span class="fc" id="L80">            var operations = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L81">            int actionCount = 0;</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            for (long version = 1; version &lt;= state.version(); version++) {</span>
+<span class="fc" id="L83">                Object revision = revisions.get(version);</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">                require(status != Status.finished);</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">                if (revision instanceof Turn turn) {</span>
+<span class="fc" id="L86">                    canonicalUuid(turn.operationId());</span>
+<span class="fc" id="L87">                    require(</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">                            operations.add(turn.operationId())</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">                                    &amp;&amp; turn.expectedVersion() == version - 1);</span>
+<span class="fc" id="L90">                    require(</span>
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">                            turn.userText() != null</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">                                    &amp;&amp; !turn.userText().isBlank()</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">                                    &amp;&amp; turn.userText().length() &lt;= 2000);</span>
+<span class="fc" id="L94">                    require(</span>
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">                            turn.assistantText() != null</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">                                    &amp;&amp; !turn.assistantText().isBlank()</span>
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">                                    &amp;&amp; turn.assistantText().length() &lt;= 16384);</span>
+<span class="fc" id="L98">                    require(</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">                            turn.provider() != null</span>
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">                                    &amp;&amp; !turn.provider().isBlank()</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">                                    &amp;&amp; turn.provider().length() &lt;= 100);</span>
+<span class="fc" id="L102">                    require(</span>
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">                            turn.model() != null</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">                                    &amp;&amp; !turn.model().isBlank()</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">                                    &amp;&amp; turn.model().length() &lt;= 200);</span>
+<span class="pc bpc" id="L106" title="1 of 4 branches missed.">                    require(turn.inputTokens() == null || turn.inputTokens() &gt;= 0);</span>
+<span class="pc bpc" id="L107" title="1 of 4 branches missed.">                    require(turn.outputTokens() == null || turn.outputTokens() &gt;= 0);</span>
+<span class="fc" id="L108">                    updated = turn.createdAt();</span>
+<span class="fc" id="L109">                    continue;</span>
+                }
+<span class="fc" id="L111">                require(revision instanceof Event);</span>
+<span class="fc" id="L112">                var event = (Event) revision;</span>
+<span class="fc" id="L113">                canonicalUuid(event.operationId());</span>
+<span class="fc" id="L114">                require(</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">                        operations.add(event.operationId())</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">                                &amp;&amp; event.expectedVersion() == version - 1);</span>
+<span class="fc bfc" id="L117" title="All 4 branches covered.">                require(++actionCount &lt; maxActions || event.action() == Action.finish);</span>
+<span class="pc bpc" id="L118" title="1 of 4 branches missed.">                switch (event.action()) {</span>
+                    case start -&gt; {
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">                        require(status == Status.ready);</span>
+<span class="fc" id="L121">                        status = Status.cooking;</span>
+<span class="fc" id="L122">                        step = 1;</span>
+<span class="fc" id="L123">                    }</span>
+<span class="fc" id="L124">                    case finish -&gt; status = Status.finished;</span>
+                    case next, previous, repeat -&gt; {
+<span class="fc bfc" id="L126" title="All 2 branches covered.">                        require(status == Status.cooking);</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">                        if (event.action() == Action.next) step = Math.min(step + 1, total);</span>
+<span class="fc bfc" id="L128" title="All 2 branches covered.">                        if (event.action() == Action.previous) step = Math.max(1, step - 1);</span>
+                    }
+                }
+<span class="fc bfc" id="L131" title="All 2 branches covered.">                require(event.currentStep() == step);</span>
+                // Versions define order; wall-clock timestamps can move backwards after a clock
+                // adjustment.
+<span class="fc" id="L134">                updated = event.createdAt();</span>
+            }
+<span class="fc" id="L136">            require(</span>
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">                    state.status() == status</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">                            &amp;&amp; state.currentStep() == step</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">                            &amp;&amp; state.updatedAt() == updated);</span>
+<span class="fc" id="L140">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L141">            throw unavailable();</span>
+<span class="fc" id="L142">        }</span>
+<span class="fc" id="L143">    }</span>
+
+    void validateOperations(
+            State state, List&lt;Event&gt; events, List&lt;Turn&gt; turns, List&lt;Operation&gt; operations) {
+        try {
+<span class="fc" id="L148">            var byId = new HashMap&lt;String, Operation&gt;();</span>
+<span class="fc" id="L149">            int completed = 0, pending = 0;</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">            for (var op : operations) {</span>
+<span class="fc" id="L151">                canonicalUuid(op.id());</span>
+<span class="pc bpc" id="L152" title="2 of 4 branches missed.">                require(byId.put(op.id(), op) == null &amp;&amp; op.fingerprint().matches(&quot;[0-9a-f]{64}&quot;));</span>
+<span class="fc" id="L153">                require(List.of(&quot;action&quot;, &quot;message&quot;, &quot;message_action&quot;).contains(op.kind()));</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">                if (op.kind().equals(&quot;message_action&quot;))</span>
+<span class="fc" id="L155">                    require(</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">                            op.commandText() != null</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">                                    &amp;&amp; op.commandText().length() &lt;= 2000</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">                                    &amp;&amp; CookingCommands.parse(op.commandText()) != null);</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">                else require(op.commandText() == null);</span>
+<span class="pc bpc" id="L160" title="2 of 4 branches missed.">                require(op.expectedVersion() &gt;= 0 &amp;&amp; op.expectedVersion() &lt;= state.version());</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">                if (op.kind().equals(&quot;message&quot;))</span>
+<span class="fc" id="L162">                    require(</span>
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">                            op.deadline() != null</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">                                    &amp;&amp; op.deadline() == Math.addExact(op.createdAt(), 25000));</span>
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">                else require(op.deadline() == null);</span>
+<span class="pc bpc" id="L166" title="1 of 4 branches missed.">                switch (op.status()) {</span>
+                    case &quot;completed&quot; -&gt; {
+<span class="fc" id="L168">                        completed++;</span>
+<span class="fc" id="L169">                        require(</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">                                op.committedVersion() != null</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">                                        &amp;&amp; op.committedVersion() == op.expectedVersion() + 1);</span>
+<span class="pc bpc" id="L172" title="2 of 4 branches missed.">                        require(op.errorStatus() == null &amp;&amp; op.errorCode() == null);</span>
+<span class="fc" id="L173">                    }</span>
+                    case &quot;pending&quot; -&gt; {
+<span class="pc bpc" id="L175" title="2 of 4 branches missed.">                        require(op.kind().equals(&quot;message&quot;) &amp;&amp; ++pending &lt;= 1);</span>
+<span class="fc" id="L176">                        require(</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">                                op.committedVersion() == null</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">                                        &amp;&amp; op.errorStatus() == null</span>
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">                                        &amp;&amp; op.errorCode() == null);</span>
+<span class="fc" id="L180">                    }</span>
+                    case &quot;failed&quot; -&gt; {
+<span class="pc bpc" id="L182" title="2 of 4 branches missed.">                        require(op.kind().equals(&quot;message&quot;) &amp;&amp; op.committedVersion() == null);</span>
+<span class="fc" id="L183">                        require(</span>
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">                                op.errorStatus() != null</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">                                        &amp;&amp; op.errorStatus() &gt;= 400</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">                                        &amp;&amp; op.errorStatus() &lt;= 599);</span>
+<span class="fc" id="L187">                        require(</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">                                op.errorCode() != null</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">                                        &amp;&amp; op.errorCode().matches(&quot;[A-Z][A-Z0-9_]{0,99}&quot;));</span>
+<span class="fc" id="L190">                    }</span>
+<span class="nc" id="L191">                    default -&gt; throw unavailable();</span>
+                }
+<span class="fc" id="L193">            }</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">            require(completed == events.size() + turns.size());</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            for (var event : events) {</span>
+<span class="fc" id="L196">                var op = byId.get(event.operationId());</span>
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">                require(</span>
+                        op != null
+<span class="fc bfc" id="L199" title="All 2 branches covered.">                                &amp;&amp; (op.kind().equals(&quot;action&quot;)</span>
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">                                        || op.kind().equals(&quot;message_action&quot;))</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">                                &amp;&amp; op.status().equals(&quot;completed&quot;));</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">                if (op.kind().equals(&quot;action&quot;))</span>
+<span class="fc" id="L203">                    require(</span>
+<span class="fc" id="L204">                            op.fingerprint()</span>
+<span class="fc" id="L205">                                    .equals(</span>
+<span class="fc" id="L206">                                            SessionOperations.actionFingerprint(</span>
+<span class="fc" id="L207">                                                    event.action(), event.expectedVersion())));</span>
+                else {
+<span class="fc bfc" id="L209" title="All 2 branches covered.">                    require(CookingCommands.parse(op.commandText()) == event.action());</span>
+<span class="fc" id="L210">                    require(</span>
+<span class="fc" id="L211">                            op.fingerprint()</span>
+<span class="fc" id="L212">                                    .equals(</span>
+<span class="fc" id="L213">                                            SessionOperations.fingerprint(</span>
+                                                    &quot;message_action&quot;,
+<span class="fc" id="L215">                                                    op.commandText(),</span>
+<span class="fc" id="L216">                                                    event.expectedVersion())));</span>
+                }
+<span class="fc" id="L218">                require(</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">                        op.expectedVersion() == event.expectedVersion()</span>
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">                                &amp;&amp; op.committedVersion() == event.version()</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">                                &amp;&amp; op.createdAt() == event.createdAt());</span>
+<span class="fc" id="L222">            }</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">            for (var turn : turns) {</span>
+<span class="fc" id="L224">                var op = byId.get(turn.operationId());</span>
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">                require(</span>
+                        op != null
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">                                &amp;&amp; op.kind().equals(&quot;message&quot;)</span>
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">                                &amp;&amp; op.status().equals(&quot;completed&quot;));</span>
+<span class="fc" id="L229">                require(</span>
+<span class="fc" id="L230">                        op.fingerprint()</span>
+<span class="fc" id="L231">                                .equals(</span>
+<span class="fc" id="L232">                                        SessionOperations.fingerprint(</span>
+                                                &quot;message&quot;,
+<span class="fc" id="L234">                                                turn.userText(),</span>
+<span class="fc" id="L235">                                                turn.expectedVersion())));</span>
+<span class="fc" id="L236">                require(</span>
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">                        op.expectedVersion() == turn.expectedVersion()</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">                                &amp;&amp; op.committedVersion() == turn.version());</span>
+<span class="fc" id="L239">            }</span>
+<span class="fc" id="L240">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L241">            throw unavailable();</span>
+<span class="fc" id="L242">        }</span>
+<span class="fc" id="L243">    }</span>
+
+    private void canonicalUuid(String value) {
+<span class="fc" id="L246">        require(UUID.fromString(value).toString().equals(value));</span>
+<span class="fc" id="L247">    }</span>
+
+    private void require(boolean condition) {
+<span class="fc bfc" id="L250" title="All 2 branches covered.">        if (!condition) throw unavailable();</span>
+<span class="fc" id="L251">    }</span>
+
+    static ApiFailure unavailable() {
+<span class="fc" id="L254">        return new ApiFailure(503, &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

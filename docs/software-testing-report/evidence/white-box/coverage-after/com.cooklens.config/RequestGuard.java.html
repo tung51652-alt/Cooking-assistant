@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RequestGuard.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.config</a> &gt; <span class="el_source">RequestGuard.java</span></div><h1>RequestGuard.java</h1><pre class="source lang-java linenums">package com.cooklens.config;
+
+import com.cooklens.dto.ApiModels.ErrorResponse;
+import com.cooklens.exception.ApiFailure;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.*;
+import jakarta.servlet.http.*;
+import java.io.*;
+import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+public class RequestGuard extends OncePerRequestFilter {
+    public static final String REQUEST_ID = &quot;cooklens.requestId&quot;;
+    private static final String BODY = &quot;cooklens.bufferedBody&quot;;
+    public static final int MAX_FILE = 10 * 1024 * 1024;
+    public static final int MAX_UPLOAD = 11 * 1024 * 1024;
+<span class="nc" id="L24">    private final Semaphore slots = new Semaphore(4);</span>
+    private final ObjectMapper mapper;
+    private final RuntimeContract contract;
+
+<span class="nc" id="L28">    public RequestGuard(ObjectMapper mapper, RuntimeContract contract) {</span>
+<span class="nc" id="L29">        this.mapper = mapper;</span>
+<span class="nc" id="L30">        this.contract = contract;</span>
+<span class="nc" id="L31">    }</span>
+
+    @Override
+    protected boolean shouldNotFilterAsyncDispatch() {
+<span class="nc" id="L35">        return false;</span>
+    }
+
+    public static String id(HttpServletRequest request) {
+<span class="nc" id="L39">        return (String) request.getAttribute(REQUEST_ID);</span>
+    }
+
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+<span class="nc bnc" id="L46" title="All 2 branches missed.">        if (request.getAttribute(REQUEST_ID) == null) {</span>
+<span class="nc" id="L47">            String candidate = request.getHeader(&quot;X-Request-ID&quot;);</span>
+            String identifier;
+            try {
+<span class="nc" id="L50">                identifier = UUID.fromString(candidate).toString();</span>
+<span class="nc bnc" id="L51" title="All 2 branches missed.">                if (!identifier.equalsIgnoreCase(candidate))</span>
+<span class="nc" id="L52">                    identifier = UUID.randomUUID().toString();</span>
+<span class="nc" id="L53">            } catch (IllegalArgumentException | NullPointerException e) {</span>
+<span class="nc" id="L54">                identifier = UUID.randomUUID().toString();</span>
+<span class="nc" id="L55">            }</span>
+<span class="nc" id="L56">            request.setAttribute(REQUEST_ID, identifier);</span>
+        }
+<span class="nc" id="L58">        response.setHeader(&quot;X-Request-ID&quot;, id(request));</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        if (request.getAttribute(BODY) instanceof byte[] bytes) {</span>
+<span class="nc" id="L60">            chain.doFilter(new MemoryRequest(request, bytes), response);</span>
+<span class="nc" id="L61">            return;</span>
+        }
+<span class="nc" id="L63">        String path = request.getRequestURI();</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        if (path.startsWith(&quot;/api/assistant/&quot;)) response.setHeader(&quot;Cache-Control&quot;, &quot;no-store&quot;);</span>
+<span class="nc" id="L65">        boolean business =</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">                path.startsWith(&quot;/api/&quot;)</span>
+<span class="nc bnc" id="L67" title="All 2 branches missed.">                        &amp;&amp; !path.equals(&quot;/api/health&quot;)</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">                        &amp;&amp; !request.getMethod().equals(&quot;OPTIONS&quot;);</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">        if (!business) {</span>
+<span class="nc" id="L70">            chain.doFilter(request, response);</span>
+<span class="nc" id="L71">            return;</span>
+        }
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        if (!slots.tryAcquire()) {</span>
+<span class="nc" id="L74">            writeFailure(request, response, new ApiFailure(503, &quot;SERVICE_BUSY&quot;));</span>
+<span class="nc" id="L75">            return;</span>
+        }
+<span class="nc" id="L77">        boolean async = false;</span>
+        try {
+<span class="nc bnc" id="L79" title="All 2 branches missed.">            if (request.getMethod().equals(&quot;POST&quot;)) {</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">                int limit = path.equals(&quot;/api/vision/predict&quot;) ? MAX_UPLOAD : 8192;</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">                if (request.getContentLengthLong() &gt; limit)</span>
+<span class="nc" id="L82">                    throw new ApiFailure(413, &quot;UPLOAD_TOO_LARGE&quot;);</span>
+<span class="nc" id="L83">                readBody(request, response, limit);</span>
+<span class="nc" id="L84">                async = true;</span>
+<span class="nc" id="L85">            } else chain.doFilter(request, response);</span>
+<span class="nc" id="L86">        } catch (ApiFailure e) {</span>
+<span class="nc" id="L87">            writeFailure(request, response, e);</span>
+        } finally {
+<span class="nc bnc" id="L89" title="All 2 branches missed.">            if (!async) slots.release();</span>
+        }
+<span class="nc" id="L91">    }</span>
+
+    private void readBody(HttpServletRequest request, HttpServletResponse response, int limit)
+            throws IOException {
+<span class="nc" id="L95">        AsyncContext context = request.startAsync();</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        context.setTimeout(request.getRequestURI().equals(&quot;/api/vision/predict&quot;) ? 15000 : 5000);</span>
+<span class="nc" id="L97">        var finished = new AtomicBoolean();</span>
+<span class="nc" id="L98">        var bytes = new ByteArrayOutputStream();</span>
+<span class="nc" id="L99">        var input = request.getInputStream();</span>
+<span class="nc" id="L100">        context.addListener(</span>
+<span class="nc" id="L101">                new AsyncListener() {</span>
+                    public void onComplete(AsyncEvent event) {
+<span class="nc" id="L103">                        slots.release();</span>
+<span class="nc" id="L104">                    }</span>
+
+                    public void onTimeout(AsyncEvent event) {
+<span class="nc" id="L107">                        fail(ApiFailure.timeout());</span>
+<span class="nc" id="L108">                    }</span>
+
+                    public void onError(AsyncEvent event) {
+<span class="nc" id="L111">                        fail(ApiFailure.invalid());</span>
+<span class="nc" id="L112">                    }</span>
+
+<span class="nc" id="L114">                    public void onStartAsync(AsyncEvent event) {}</span>
+
+                    private void fail(ApiFailure failure) {
+<span class="nc bnc" id="L117" title="All 2 branches missed.">                        if (finished.compareAndSet(false, true)) {</span>
+                            try {
+<span class="nc" id="L119">                                writeFailure(request, response, failure);</span>
+<span class="nc" id="L120">                            } catch (IOException ignored) {</span>
+                                /* Caller disconnected. */
+                            } finally {
+<span class="nc" id="L123">                                context.complete();</span>
+                            }
+                        }
+<span class="nc" id="L126">                    }</span>
+                });
+<span class="nc" id="L128">        input.setReadListener(</span>
+<span class="nc" id="L129">                new ReadListener() {</span>
+                    public void onDataAvailable() throws IOException {
+<span class="nc" id="L131">                        byte[] chunk = new byte[8192];</span>
+<span class="nc bnc" id="L132" title="All 6 branches missed.">                        while (input.isReady() &amp;&amp; !input.isFinished() &amp;&amp; !finished.get()) {</span>
+<span class="nc" id="L133">                            int count = input.read(chunk);</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">                            if (count &lt; 0) break;</span>
+<span class="nc bnc" id="L135" title="All 2 branches missed.">                            if (bytes.size() + count &gt; limit) {</span>
+<span class="nc" id="L136">                                fail(new ApiFailure(413, &quot;UPLOAD_TOO_LARGE&quot;));</span>
+<span class="nc" id="L137">                                return;</span>
+                            }
+<span class="nc" id="L139">                            bytes.write(chunk, 0, count);</span>
+<span class="nc" id="L140">                        }</span>
+<span class="nc" id="L141">                    }</span>
+
+                    public void onAllDataRead() {
+<span class="nc bnc" id="L144" title="All 2 branches missed.">                        if (finished.compareAndSet(false, true)) {</span>
+<span class="nc" id="L145">                            request.setAttribute(BODY, bytes.toByteArray());</span>
+<span class="nc" id="L146">                            context.dispatch();</span>
+                        }
+<span class="nc" id="L148">                    }</span>
+
+                    public void onError(Throwable error) {
+<span class="nc" id="L151">                        fail(ApiFailure.invalid());</span>
+<span class="nc" id="L152">                    }</span>
+
+                    private void fail(ApiFailure failure) {
+<span class="nc bnc" id="L155" title="All 2 branches missed.">                        if (finished.compareAndSet(false, true)) {</span>
+                            try {
+<span class="nc" id="L157">                                writeFailure(request, response, failure);</span>
+<span class="nc" id="L158">                            } catch (IOException ignored) {</span>
+                                /* Caller disconnected. */
+                            } finally {
+<span class="nc" id="L161">                                context.complete();</span>
+                            }
+                        }
+<span class="nc" id="L164">                    }</span>
+                });
+<span class="nc" id="L166">    }</span>
+
+    private void writeFailure(
+            HttpServletRequest request, HttpServletResponse response, ApiFailure failure)
+            throws IOException {
+<span class="nc" id="L171">        response.setStatus(failure.status());</span>
+<span class="nc" id="L172">        response.setContentType(&quot;application/json&quot;);</span>
+<span class="nc" id="L173">        response.setCharacterEncoding(&quot;UTF-8&quot;);</span>
+<span class="nc" id="L174">        mapper.writeValue(</span>
+<span class="nc" id="L175">                response.getOutputStream(),</span>
+                new ErrorResponse(
+<span class="nc" id="L177">                        contract.apiVersion, id(request), failure.code(), failure.publicMessage()));</span>
+<span class="nc" id="L178">    }</span>
+
+    private static class MemoryRequest extends HttpServletRequestWrapper {
+        private final byte[] bytes;
+
+        MemoryRequest(HttpServletRequest request, byte[] bytes) {
+<span class="nc" id="L184">            super(request);</span>
+<span class="nc" id="L185">            this.bytes = bytes;</span>
+<span class="nc" id="L186">        }</span>
+
+        @Override
+        public int getContentLength() {
+<span class="nc" id="L190">            return bytes.length;</span>
+        }
+
+        @Override
+        public long getContentLengthLong() {
+<span class="nc" id="L195">            return bytes.length;</span>
+        }
+
+        @Override
+        public ServletInputStream getInputStream() {
+<span class="nc" id="L200">            var stream = new ByteArrayInputStream(bytes);</span>
+<span class="nc" id="L201">            return new ServletInputStream() {</span>
+                public int read() {
+<span class="nc" id="L203">                    return stream.read();</span>
+                }
+
+                public int read(byte[] target, int offset, int length) {
+<span class="nc" id="L207">                    return stream.read(target, offset, length);</span>
+                }
+
+                public boolean isFinished() {
+<span class="nc bnc" id="L211" title="All 2 branches missed.">                    return stream.available() == 0;</span>
+                }
+
+                public boolean isReady() {
+<span class="nc" id="L215">                    return true;</span>
+                }
+
+                public void setReadListener(ReadListener listener) {
+<span class="nc" id="L219">                    throw new UnsupportedOperationException();</span>
+                }
+            };
+        }
+
+        @Override
+        public BufferedReader getReader() {
+<span class="nc" id="L226">            return new BufferedReader(</span>
+                    new InputStreamReader(
+<span class="nc" id="L228">                            getInputStream(), java.nio.charset.StandardCharsets.UTF_8));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

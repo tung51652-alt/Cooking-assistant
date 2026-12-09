@@ -1,0 +1,836 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AssistantService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">AssistantService.java</span></div><h1>AssistantService.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import com.cooklens.client.ChatProvider;
+import com.cooklens.config.LlmSettings;
+import com.cooklens.config.RuntimeContract;
+import com.cooklens.dto.ApiModels.Recipe;
+import com.cooklens.dto.AssistantModels.*;
+import com.cooklens.exception.ApiFailure;
+import com.cooklens.repository.ChatAdmission;
+import com.cooklens.repository.SessionOperations;
+import com.cooklens.repository.SessionOperations.Operation;
+import com.cooklens.repository.SessionStore;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.cfg.*;
+import com.fasterxml.jackson.databind.type.LogicalType;
+import jakarta.validation.Validator;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AssistantService {
+<span class="nc" id="L26">    private static final long LIFETIME = Duration.ofHours(24).toMillis();</span>
+    private static final int MAX_ACTIONS = 100;
+    private final SessionStore store;
+    private final GatewayService gateway;
+    private final RuntimeContract contract;
+    private final ObjectMapper mapper;
+    private final ObjectMapper input;
+    private final ObjectMapper persisted;
+    private final PersistedSessionValidator storedValidator;
+    private final Validator validator;
+    private final ChatProvider provider;
+    private final ChatContextBuilder context;
+    private final LlmSettings llm;
+    private final ChatPricing pricing;
+<span class="nc" id="L40">    private final ChatAdmission admission = new ChatAdmission();</span>
+
+    public AssistantService(
+            SessionStore store,
+            GatewayService gateway,
+            RuntimeContract contract,
+            ObjectMapper mapper,
+            Validator validator) {
+<span class="nc" id="L48">        this(store, gateway, contract, mapper, validator, null, null, null, null);</span>
+<span class="nc" id="L49">    }</span>
+
+    @Autowired
+    public AssistantService(
+            SessionStore store,
+            GatewayService gateway,
+            RuntimeContract contract,
+            ObjectMapper mapper,
+            Validator validator,
+            ChatProvider provider,
+            ChatContextBuilder context,
+            LlmSettings llm,
+<span class="nc" id="L61">            ChatPricing pricing) {</span>
+<span class="nc" id="L62">        this.store = store;</span>
+<span class="nc" id="L63">        this.gateway = gateway;</span>
+<span class="nc" id="L64">        this.contract = contract;</span>
+<span class="nc" id="L65">        this.mapper = mapper;</span>
+<span class="nc" id="L66">        this.validator = validator;</span>
+<span class="nc" id="L67">        this.provider = provider;</span>
+<span class="nc" id="L68">        this.context = context;</span>
+<span class="nc" id="L69">        this.llm = llm;</span>
+<span class="nc" id="L70">        this.pricing = pricing;</span>
+<span class="nc" id="L71">        input =</span>
+<span class="nc" id="L72">                mapper.copy()</span>
+<span class="nc" id="L73">                        .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)</span>
+<span class="nc" id="L74">                        .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)</span>
+<span class="nc" id="L75">                        .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);</span>
+<span class="nc" id="L76">        persisted = input.copy().enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);</span>
+<span class="nc" id="L77">        persisted</span>
+<span class="nc" id="L78">                .coercionConfigFor(LogicalType.Textual)</span>
+<span class="nc" id="L79">                .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)</span>
+<span class="nc" id="L80">                .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)</span>
+<span class="nc" id="L81">                .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail);</span>
+<span class="nc" id="L82">        storedValidator = new PersistedSessionValidator(gateway, LIFETIME, MAX_ACTIONS);</span>
+<span class="nc" id="L83">    }</span>
+
+    public &lt;T&gt; T parse(byte[] body, Class&lt;T&gt; type) {
+        try {
+<span class="nc" id="L87">            var tree = input.readTree(body);</span>
+<span class="nc bnc" id="L88" title="All 4 branches missed.">            if (tree == null || !tree.isObject()) throw ApiFailure.invalid();</span>
+<span class="nc bnc" id="L89" title="All 2 branches missed.">            if (type == LlmTestRequest.class) {</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">                for (var field : List.of(&quot;provider&quot;, &quot;model&quot;, &quot;api_key&quot;))</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">                    if (!tree.path(field).isTextual()) throw ApiFailure.invalid();</span>
+<span class="nc bnc" id="L92" title="All 4 branches missed.">                if (tree.hasNonNull(&quot;base_url&quot;) &amp;&amp; !tree.get(&quot;base_url&quot;).isTextual())</span>
+<span class="nc" id="L93">                    throw ApiFailure.invalid();</span>
+            } else {
+                var strings =
+<span class="nc bnc" id="L96" title="All 2 branches missed.">                        type == CreateSession.class</span>
+<span class="nc" id="L97">                                ? List.of(&quot;recipe_id&quot;, &quot;corpus_version&quot;, &quot;operation_id&quot;)</span>
+<span class="nc bnc" id="L98" title="All 2 branches missed.">                                : type == SessionAction.class</span>
+<span class="nc" id="L99">                                        ? List.of(&quot;action&quot;, &quot;operation_id&quot;)</span>
+<span class="nc" id="L100">                                        : List.of(&quot;text&quot;, &quot;operation_id&quot;);</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">                for (var field : strings)</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">                    if (!tree.path(field).isTextual()) throw ApiFailure.invalid();</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">                if (type != CreateSession.class</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">                        &amp;&amp; (!tree.path(&quot;expected_version&quot;).isIntegralNumber()</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">                                || !tree.path(&quot;expected_version&quot;).canConvertToLong()))</span>
+<span class="nc" id="L106">                    throw ApiFailure.invalid();</span>
+            }
+<span class="nc" id="L108">            T value = input.treeToValue(tree, type);</span>
+<span class="nc bnc" id="L109" title="All 4 branches missed.">            if (value == null || !validator.validate(value).isEmpty()) throw ApiFailure.invalid();</span>
+<span class="nc" id="L110">            return value;</span>
+<span class="nc" id="L111">        } catch (java.io.IOException e) {</span>
+<span class="nc" id="L112">            throw ApiFailure.invalid();</span>
+        }
+    }
+
+    private String uuid(String value) {
+        try {
+<span class="nc" id="L118">            String result = UUID.fromString(value).toString();</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">            if (!result.equalsIgnoreCase(value)) throw ApiFailure.invalid();</span>
+<span class="nc" id="L120">            return result;</span>
+<span class="nc" id="L121">        } catch (IllegalArgumentException | NullPointerException e) {</span>
+<span class="nc" id="L122">            throw ApiFailure.invalid();</span>
+        }
+    }
+
+    private SessionResponse response(Session session, String requestId) {
+<span class="nc" id="L127">        return new SessionResponse(contract.apiVersion, requestId, session);</span>
+    }
+
+    public SessionResponse create(CreateSession request, String requestId) {
+<span class="nc" id="L131">        String operation = uuid(request.operationId());</span>
+<span class="nc" id="L132">        var existing = store.transact(c -&gt; findCreation(c, operation, request));</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">        if (existing != null) return response(existing, requestId);</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">        if (!contract.corpusVersion.equals(request.corpusVersion()))</span>
+<span class="nc" id="L135">            throw new ApiFailure(409, &quot;RECIPE_VERSION_MISMATCH&quot;);</span>
+<span class="nc" id="L136">        var detail = gateway.detail(request.recipeId(), requestId);</span>
+        String snapshot;
+        try {
+<span class="nc" id="L139">            snapshot = mapper.writeValueAsString(detail.recipe());</span>
+<span class="nc" id="L140">        } catch (java.io.IOException e) {</span>
+<span class="nc" id="L141">            throw ApiFailure.unavailable();</span>
+<span class="nc" id="L142">        }</span>
+<span class="nc" id="L143">        return response(</span>
+<span class="nc" id="L144">                store.transact(</span>
+                        c -&gt; {
+<span class="nc" id="L146">                            var replay = findCreation(c, operation, request);</span>
+<span class="nc bnc" id="L147" title="All 2 branches missed.">                            if (replay != null) return replay;</span>
+<span class="nc" id="L148">                            long now = System.currentTimeMillis();</span>
+<span class="nc" id="L149">                            try (var purge =</span>
+<span class="nc" id="L150">                                    c.prepareStatement(</span>
+                                            &quot;DELETE FROM sessions WHERE expires_at &lt; ?&quot;)) {
+<span class="nc" id="L152">                                purge.setLong(1, now - Duration.ofDays(7).toMillis());</span>
+<span class="nc" id="L153">                                purge.executeUpdate();</span>
+                            }
+<span class="nc" id="L155">                            try (var query = c.createStatement();</span>
+<span class="nc" id="L156">                                    var count =</span>
+<span class="nc" id="L157">                                            query.executeQuery(&quot;SELECT COUNT(*) FROM sessions&quot;)) {</span>
+<span class="nc" id="L158">                                count.next();</span>
+<span class="nc bnc" id="L159" title="All 2 branches missed.">                                if (count.getInt(1) &gt;= 10000)</span>
+<span class="nc" id="L160">                                    throw new ApiFailure(503, &quot;SERVICE_BUSY&quot;);</span>
+                            }
+<span class="nc" id="L162">                            String id = UUID.randomUUID().toString();</span>
+<span class="nc" id="L163">                            try (var insert =</span>
+<span class="nc" id="L164">                                    c.prepareStatement(</span>
+                                            &quot;INSERT INTO sessions VALUES&quot;
+                                                    + &quot; (?,?,?,?,?,'ready',0,0,?,?,?)&quot;)) {
+<span class="nc" id="L167">                                insert.setString(1, id);</span>
+<span class="nc" id="L168">                                insert.setString(2, operation);</span>
+<span class="nc" id="L169">                                insert.setString(3, request.recipeId());</span>
+<span class="nc" id="L170">                                insert.setString(4, detail.corpusVersion());</span>
+<span class="nc" id="L171">                                insert.setString(5, snapshot);</span>
+<span class="nc" id="L172">                                insert.setLong(6, now);</span>
+<span class="nc" id="L173">                                insert.setLong(7, now);</span>
+<span class="nc" id="L174">                                insert.setLong(8, now + LIFETIME);</span>
+<span class="nc" id="L175">                                insert.executeUpdate();</span>
+                            }
+<span class="nc" id="L177">                            return load(c, id);</span>
+                        }),
+                requestId);
+    }
+
+    private Session findCreation(Connection c, String operation, CreateSession request)
+            throws Exception {
+<span class="nc" id="L184">        try (var query =</span>
+<span class="nc" id="L185">                c.prepareStatement(</span>
+                        &quot;SELECT id, recipe_id, corpus_version FROM sessions WHERE&quot;
+                                + &quot; create_operation=?&quot;)) {
+<span class="nc" id="L188">            query.setString(1, operation);</span>
+<span class="nc" id="L189">            try (var result = query.executeQuery()) {</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">                if (!result.next()) return null;</span>
+<span class="nc" id="L191">                var session = readStoredSession(c, result.getString(&quot;id&quot;));</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">                if (!request.recipeId().equals(session.recipe().id())</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">                        || !request.corpusVersion().equals(session.corpusVersion()))</span>
+<span class="nc" id="L194">                    throw new ApiFailure(409, &quot;OPERATION_CONFLICT&quot;);</span>
+<span class="nc" id="L195">                requireActive(session);</span>
+<span class="nc" id="L196">                return session;</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">            }</span>
+<span class="nc bnc" id="L198" title="All 2 branches missed.">        }</span>
+    }
+
+    public SessionResponse get(String id, String requestId) {
+<span class="nc" id="L202">        String sessionId = uuid(id);</span>
+<span class="nc" id="L203">        return response(store.transact(c -&gt; load(c, sessionId)), requestId);</span>
+    }
+
+    public SessionResponse act(String id, SessionAction request, String requestId) {
+<span class="nc" id="L207">        String sessionId = uuid(id), operation = uuid(request.operationId());</span>
+<span class="nc" id="L208">        return response(</span>
+<span class="nc" id="L209">                store.transact(</span>
+                        c -&gt;
+<span class="nc" id="L211">                                applyAction(</span>
+                                        c,
+                                        sessionId,
+                                        operation,
+                                        request,
+                                        &quot;action&quot;,
+<span class="nc" id="L217">                                        request.action().name())),</span>
+                requestId);
+    }
+
+    private Session applyAction(
+            Connection c,
+            String sessionId,
+            String operation,
+            SessionAction request,
+            String kind,
+            String value)
+            throws Exception {
+<span class="nc" id="L229">        var session = load(c, sessionId);</span>
+<span class="nc" id="L230">        var operationRecord = findOperation(c, sessionId, operation);</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">        if (operationRecord != null) {</span>
+<span class="nc bnc" id="L232" title="All 2 branches missed.">            if (!operationRecord.kind().equals(kind)</span>
+                    || !operationRecord
+<span class="nc" id="L234">                            .fingerprint()</span>
+<span class="nc bnc" id="L235" title="All 2 branches missed.">                            .equals(</span>
+<span class="nc" id="L236">                                    SessionOperations.fingerprint(</span>
+<span class="nc" id="L237">                                            kind, value, request.expectedVersion())))</span>
+<span class="nc" id="L238">                throw new ApiFailure(409, &quot;OPERATION_CONFLICT&quot;);</span>
+<span class="nc" id="L239">            return session;</span>
+        }
+<span class="nc" id="L241">        requireVersion(session, request.expectedVersion());</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">        if (session.status() == Status.finished) throw new ApiFailure(409, &quot;SESSION_FINISHED&quot;);</span>
+<span class="nc bnc" id="L243" title="All 2 branches missed.">        if (session.history().size() &gt;= MAX_ACTIONS</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">                || (session.history().size() == MAX_ACTIONS - 1</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">                        &amp;&amp; request.action() != Action.finish))</span>
+<span class="nc" id="L246">            throw new ApiFailure(409, &quot;SESSION_HISTORY_LIMIT&quot;);</span>
+<span class="nc" id="L247">        int step = session.currentStep();</span>
+<span class="nc" id="L248">        Status status = session.status();</span>
+<span class="nc bnc" id="L249" title="All 4 branches missed.">        switch (request.action()) {</span>
+            case start -&gt; {
+<span class="nc bnc" id="L251" title="All 2 branches missed.">                if (status != Status.ready) throw new ApiFailure(409, &quot;INVALID_SESSION_ACTION&quot;);</span>
+<span class="nc" id="L252">                step = 1;</span>
+<span class="nc" id="L253">                status = Status.cooking;</span>
+<span class="nc" id="L254">            }</span>
+<span class="nc" id="L255">            case finish -&gt; status = Status.finished;</span>
+            case next, previous, repeat -&gt; {
+<span class="nc bnc" id="L257" title="All 2 branches missed.">                if (status != Status.cooking) throw new ApiFailure(409, &quot;INVALID_SESSION_ACTION&quot;);</span>
+<span class="nc bnc" id="L258" title="All 2 branches missed.">                if (request.action() == Action.next)</span>
+<span class="nc" id="L259">                    step = Math.min(step + 1, session.totalSteps());</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">                if (request.action() == Action.previous) step = Math.max(1, step - 1);</span>
+            }
+        }
+<span class="nc" id="L263">        long now = System.currentTimeMillis(), version = session.version() + 1;</span>
+<span class="nc" id="L264">        try (var update =</span>
+<span class="nc" id="L265">                c.prepareStatement(</span>
+                        &quot;UPDATE sessions SET status=?, current_step=?, version=?, updated_at=?&quot;
+                                + &quot; WHERE id=? AND version=?&quot;)) {
+<span class="nc" id="L268">            update.setString(1, status.name());</span>
+<span class="nc" id="L269">            update.setInt(2, step);</span>
+<span class="nc" id="L270">            update.setLong(3, version);</span>
+<span class="nc" id="L271">            update.setLong(4, now);</span>
+<span class="nc" id="L272">            update.setString(5, sessionId);</span>
+<span class="nc" id="L273">            update.setLong(6, session.version());</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">            if (update.executeUpdate() != 1) throw new ApiFailure(409, &quot;SESSION_VERSION_CONFLICT&quot;);</span>
+        }
+<span class="nc" id="L276">        try (var insert =</span>
+<span class="nc" id="L277">                c.prepareStatement(&quot;INSERT INTO session_actions VALUES (?,?,?,?,?,?,?)&quot;)) {</span>
+<span class="nc" id="L278">            insert.setString(1, sessionId);</span>
+<span class="nc" id="L279">            insert.setString(2, operation);</span>
+<span class="nc" id="L280">            insert.setString(3, request.action().name());</span>
+<span class="nc" id="L281">            insert.setLong(4, request.expectedVersion());</span>
+<span class="nc" id="L282">            insert.setLong(5, version);</span>
+<span class="nc" id="L283">            insert.setInt(6, step);</span>
+<span class="nc" id="L284">            insert.setLong(7, now);</span>
+<span class="nc" id="L285">            insert.executeUpdate();</span>
+        }
+<span class="nc bnc" id="L287" title="All 2 branches missed.">        if (kind.equals(&quot;action&quot;))</span>
+<span class="nc" id="L288">            SessionOperations.completedAction(</span>
+<span class="nc" id="L289">                    c, sessionId, operation, request.action(), request.expectedVersion(), now);</span>
+        else
+<span class="nc" id="L291">            SessionOperations.completedCommand(</span>
+<span class="nc" id="L292">                    c, sessionId, operation, value, request.expectedVersion(), now);</span>
+<span class="nc" id="L293">        return load(c, sessionId);</span>
+    }
+
+    public LlmTestResponse testLlm(LlmTestRequest request, String requestId) {
+<span class="nc bnc" id="L297" title="All 4 branches missed.">        if (provider == null || llm == null) throw new ApiFailure(503, &quot;ASSISTANT_NOT_CONFIGURED&quot;);</span>
+<span class="nc" id="L298">        var override =</span>
+                new LlmSettings.UserOverride(
+<span class="nc" id="L300">                        request.provider(), request.baseUrl(), request.model(), request.apiKey());</span>
+<span class="nc" id="L301">        String normalizedProvider = llm.normalizeUserProvider(override, true);</span>
+<span class="nc" id="L302">        LlmSettings.Connection config = llm.resolveUserConnection(override, 64, true);</span>
+<span class="nc" id="L303">        var prompt =</span>
+                new ChatProvider.Prompt(
+<span class="nc" id="L305">                        List.of(</span>
+                                new ChatProvider.Message(
+                                        ChatProvider.Role.system, &quot;Reply briefly in plain text.&quot;),
+                                new ChatProvider.Message(ChatProvider.Role.user, &quot;hello&quot;)));
+<span class="nc" id="L309">        long start = System.nanoTime();</span>
+        ChatProvider.Completion completion;
+        try {
+<span class="nc" id="L312">            completion = provider.complete(prompt, config);</span>
+<span class="nc" id="L313">        } catch (ApiFailure failure) {</span>
+<span class="nc" id="L314">            throw failure;</span>
+<span class="nc" id="L315">        } catch (RuntimeException error) {</span>
+<span class="nc" id="L316">            throw new ApiFailure(503, &quot;ASSISTANT_PROVIDER_UNAVAILABLE&quot;);</span>
+<span class="nc" id="L317">        }</span>
+<span class="nc" id="L318">        long latencyMs =</span>
+<span class="nc" id="L319">                Math.max(</span>
+                        0L,
+<span class="nc" id="L321">                        java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(</span>
+<span class="nc" id="L322">                                System.nanoTime() - start));</span>
+<span class="nc" id="L323">        return new LlmTestResponse(</span>
+                contract.apiVersion,
+                requestId,
+                true,
+                normalizedProvider,
+<span class="nc" id="L328">                completion.model(),</span>
+<span class="nc" id="L329">                completion.text(),</span>
+                latencyMs);
+    }
+
+    public SessionResponse message(String id, SessionMessage request, String requestId) {
+<span class="nc" id="L334">        return message(id, request, requestId, new AssistantTiming(), null);</span>
+    }
+
+    public SessionResponse message(
+            String id, SessionMessage request, String requestId, AssistantTiming timing) {
+<span class="nc" id="L339">        return message(id, request, requestId, timing, null);</span>
+    }
+
+    public SessionResponse message(
+            String id,
+            SessionMessage request,
+            String requestId,
+            AssistantTiming timing,
+            LlmSettings.UserOverride userLlm) {
+<span class="nc" id="L348">        String operation = uuid(request.operationId());</span>
+<span class="nc" id="L349">        String sessionId = uuid(id);</span>
+<span class="nc" id="L350">        Action command = CookingCommands.parse(request.text());</span>
+<span class="nc bnc" id="L351" title="All 2 branches missed.">        if (command != null)</span>
+<span class="nc" id="L352">            return timing.measure(</span>
+                    AssistantTiming.Stage.prepare,
+                    () -&gt;
+<span class="nc" id="L355">                            response(</span>
+<span class="nc" id="L356">                                    store.transact(</span>
+                                            c -&gt;
+<span class="nc" id="L358">                                                    applyAction(</span>
+                                                            c,
+                                                            sessionId,
+                                                            operation,
+                                                            new SessionAction(
+                                                                    command,
+<span class="nc" id="L364">                                                                    request.expectedVersion(),</span>
+                                                                    operation),
+                                                            &quot;message_action&quot;,
+<span class="nc" id="L367">                                                            request.text())),</span>
+                                    requestId));
+<span class="nc" id="L369">        var prepared =</span>
+<span class="nc" id="L370">                timing.measure(</span>
+                        AssistantTiming.Stage.prepare,
+<span class="nc" id="L372">                        () -&gt; prepareMessage(sessionId, request, true, userLlm));</span>
+<span class="nc bnc" id="L373" title="All 2 branches missed.">        if (prepared.replay()) return response(prepared.session(), requestId);</span>
+        ChatProvider.Completion result;
+        try {
+<span class="nc" id="L376">            result =</span>
+<span class="nc" id="L377">                    timing.measure(</span>
+                            AssistantTiming.Stage.provider,
+                            () -&gt;
+<span class="nc bnc" id="L380" title="All 4 branches missed.">                                    prepared.config() != null &amp;&amp; prepared.config().byok()</span>
+<span class="nc" id="L381">                                            ? provider.complete(</span>
+<span class="nc" id="L382">                                                    prepared.prompt(), prepared.config())</span>
+<span class="nc" id="L383">                                            : provider.complete(prepared.prompt()));</span>
+<span class="nc" id="L384">        } catch (RuntimeException error) {</span>
+            ApiFailure failure =
+<span class="nc bnc" id="L386" title="All 2 branches missed.">                    error instanceof ApiFailure known</span>
+<span class="nc" id="L387">                            ? known</span>
+<span class="nc" id="L388">                            : new ApiFailure(503, &quot;ASSISTANT_PROVIDER_UNAVAILABLE&quot;);</span>
+            var usage =
+<span class="nc bnc" id="L390" title="All 2 branches missed.">                    error instanceof ChatProvider.Failure known</span>
+<span class="nc" id="L391">                            ? known.usage()</span>
+<span class="nc" id="L392">                            : ChatProvider.Usage.unknown();</span>
+<span class="nc" id="L393">            timing.measure(</span>
+                    AssistantTiming.Stage.persist,
+                    () -&gt; {
+<span class="nc" id="L396">                        settleMessage(sessionId, request, usage, failure.code());</span>
+<span class="nc" id="L397">                        failMessage(sessionId, request, failure);</span>
+<span class="nc" id="L398">                        return null;</span>
+                    });
+<span class="nc" id="L400">            throw failure;</span>
+<span class="nc" id="L401">        }</span>
+<span class="nc" id="L402">        return timing.measure(</span>
+                AssistantTiming.Stage.persist,
+<span class="nc" id="L404">                () -&gt; persistCompletion(sessionId, operation, request, requestId, result));</span>
+    }
+
+    private SessionResponse persistCompletion(
+            String sessionId,
+            String operation,
+            SessionMessage request,
+            String requestId,
+            ChatProvider.Completion result) {
+<span class="nc bnc" id="L413" title="All 2 branches missed.">        var usage = result == null ? ChatProvider.Usage.unknown() : result.usage();</span>
+<span class="nc" id="L414">        settleMessage(sessionId, request, usage, &quot;PROVIDER_COMPLETED&quot;);</span>
+        try {
+            var reply =
+<span class="nc bnc" id="L417" title="All 2 branches missed.">                    result == null</span>
+<span class="nc" id="L418">                            ? null</span>
+<span class="nc" id="L419">                            : new StoredReply(</span>
+<span class="nc" id="L420">                                    result.text(),</span>
+<span class="nc" id="L421">                                    result.provider(),</span>
+<span class="nc" id="L422">                                    result.model(),</span>
+<span class="nc bnc" id="L423" title="All 2 branches missed.">                                    usage == null ? null : usage.inputTokens(),</span>
+<span class="nc bnc" id="L424" title="All 2 branches missed.">                                    usage == null ? null : usage.outputTokens());</span>
+<span class="nc" id="L425">            return response(completeMessage(sessionId, request, reply).session(), requestId);</span>
+<span class="nc" id="L426">        } catch (ApiFailure failure) {</span>
+<span class="nc" id="L427">            store.transact(</span>
+                    c -&gt; {
+<span class="nc" id="L429">                        admission.outcome(c, sessionId, operation, failure.code());</span>
+<span class="nc" id="L430">                        return null;</span>
+                    });
+<span class="nc" id="L432">            throw failure;</span>
+        }
+    }
+
+    private void settleMessage(
+            String session, SessionMessage request, ChatProvider.Usage usage, String outcome) {
+<span class="nc" id="L438">        store.transact(</span>
+                c -&gt; {
+<span class="nc" id="L440">                    admission.settle(c, session, uuid(request.operationId()), usage, outcome);</span>
+<span class="nc" id="L441">                    return null;</span>
+                });
+<span class="nc" id="L443">    }</span>
+
+<span class="nc" id="L445">    record PreparedMessage(</span>
+            Session session,
+            boolean replay,
+            ChatProvider.Prompt prompt,
+            LlmSettings.Connection config) {}
+
+<span class="nc" id="L451">    record StoredReply(</span>
+            String text, String provider, String model, Long inputTokens, Long outputTokens) {}
+
+<span class="nc" id="L454">    private record MessageOutcome(</span>
+            Session session,
+            boolean replay,
+            ApiFailure failure,
+            ChatProvider.Prompt prompt,
+            LlmSettings.Connection config) {
+        MessageOutcome(Session session, boolean replay, ApiFailure failure) {
+<span class="nc" id="L461">            this(session, replay, failure, null, null);</span>
+<span class="nc" id="L462">        }</span>
+
+        PreparedMessage checked() {
+<span class="nc bnc" id="L465" title="All 2 branches missed.">            if (failure != null) throw failure;</span>
+<span class="nc" id="L466">            return new PreparedMessage(session, replay, prompt, config);</span>
+        }
+    }
+
+    // Called by the provider orchestration only after configuration/context/admission checks.
+    PreparedMessage prepareMessage(String id, SessionMessage request) {
+<span class="nc" id="L472">        return prepareMessage(id, request, false, null);</span>
+    }
+
+    private PreparedMessage prepareMessage(
+            String id,
+            SessionMessage request,
+            boolean providerCall,
+            LlmSettings.UserOverride userLlm) {
+<span class="nc" id="L480">        String sessionId = uuid(id), operation = uuid(request.operationId());</span>
+<span class="nc" id="L481">        return store.transact(</span>
+                        c -&gt; {
+<span class="nc" id="L483">                            var session = load(c, sessionId);</span>
+<span class="nc" id="L484">                            expirePending(c, sessionId);</span>
+<span class="nc" id="L485">                            var prior = findOperation(c, sessionId, operation);</span>
+<span class="nc bnc" id="L486" title="All 2 branches missed.">                            if (prior != null) return replayMessage(session, prior, request);</span>
+<span class="nc" id="L487">                            requireVersion(session, request.expectedVersion());</span>
+<span class="nc bnc" id="L488" title="All 2 branches missed.">                            if (session.status() == Status.finished)</span>
+<span class="nc" id="L489">                                throw new ApiFailure(409, &quot;SESSION_FINISHED&quot;);</span>
+<span class="nc bnc" id="L490" title="All 2 branches missed.">                            if (session.messages().size() &gt;= 60)</span>
+<span class="nc" id="L491">                                throw new ApiFailure(409, &quot;SESSION_MESSAGE_LIMIT&quot;);</span>
+<span class="nc" id="L492">                            if (SessionOperations.read(c, sessionId).stream()</span>
+<span class="nc bnc" id="L493" title="All 2 branches missed.">                                    .anyMatch(op -&gt; op.status().equals(&quot;pending&quot;)))</span>
+<span class="nc" id="L494">                                return new MessageOutcome(</span>
+                                        session,
+                                        false,
+                                        new ApiFailure(409, &quot;ASSISTANT_REQUEST_IN_PROGRESS&quot;));
+<span class="nc" id="L498">                            long now = System.currentTimeMillis();</span>
+<span class="nc" id="L499">                            ChatProvider.Prompt prompt = null;</span>
+<span class="nc" id="L500">                            LlmSettings.Connection config = null;</span>
+<span class="nc bnc" id="L501" title="All 2 branches missed.">                            if (providerCall) {</span>
+<span class="nc bnc" id="L502" title="All 8 branches missed.">                                if (provider == null</span>
+                                        || llm == null
+                                        || context == null
+                                        || pricing == null)
+<span class="nc" id="L506">                                    throw new ApiFailure(503, &quot;ASSISTANT_NOT_CONFIGURED&quot;);</span>
+<span class="nc bnc" id="L507" title="All 4 branches missed.">                                boolean byok = userLlm != null &amp;&amp; userLlm.hasApiKey();</span>
+<span class="nc bnc" id="L508" title="All 2 branches missed.">                                if (byok) {</span>
+<span class="nc" id="L509">                                    config = llm.resolveUserConnection(userLlm, null, false);</span>
+                                } else {
+<span class="nc" id="L511">                                    provider.requireConfigured();</span>
+<span class="nc" id="L512">                                    config = llm.requireConfigured();</span>
+                                }
+<span class="nc" id="L514">                                prompt =</span>
+<span class="nc" id="L515">                                        context.build(</span>
+<span class="nc" id="L516">                                                session, request.text(), config.maxInputTokens());</span>
+<span class="nc bnc" id="L517" title="All 2 branches missed.">                                if (byok) provider.validate(prompt, config);</span>
+<span class="nc" id="L518">                                else provider.validate(prompt);</span>
+<span class="nc" id="L519">                                admission.reserve(</span>
+                                        c,
+                                        sessionId,
+                                        operation,
+<span class="nc" id="L523">                                        config.model(),</span>
+<span class="nc" id="L524">                                        pricing.quote(config, prompt),</span>
+                                        now,
+                                        byok);
+                            }
+<span class="nc" id="L528">                            try (var insert =</span>
+<span class="nc" id="L529">                                    c.prepareStatement(</span>
+                                            &quot;&quot;&quot;
+INSERT INTO session_operations(session_id,operation_id,kind,fingerprint,expected_version,created_at,deadline,status)
+VALUES (?,?,'message',?,?,?,?,'pending')
+&quot;&quot;&quot;)) {
+<span class="nc" id="L534">                                insert.setString(1, sessionId);</span>
+<span class="nc" id="L535">                                insert.setString(2, operation);</span>
+<span class="nc" id="L536">                                insert.setString(</span>
+                                        3,
+<span class="nc" id="L538">                                        SessionOperations.fingerprint(</span>
+                                                &quot;message&quot;,
+<span class="nc" id="L540">                                                request.text(),</span>
+<span class="nc" id="L541">                                                request.expectedVersion()));</span>
+<span class="nc" id="L542">                                insert.setLong(4, request.expectedVersion());</span>
+<span class="nc" id="L543">                                insert.setLong(5, now);</span>
+<span class="nc" id="L544">                                insert.setLong(6, now + 25000);</span>
+<span class="nc" id="L545">                                insert.executeUpdate();</span>
+                            }
+<span class="nc" id="L547">                            return new MessageOutcome(session, false, null, prompt, config);</span>
+                        })
+<span class="nc" id="L549">                .checked();</span>
+    }
+
+    PreparedMessage completeMessage(String id, SessionMessage request, StoredReply reply) {
+<span class="nc" id="L553">        String sessionId = uuid(id), operation = uuid(request.operationId());</span>
+<span class="nc" id="L554">        return store.transact(</span>
+                        c -&gt; {
+<span class="nc" id="L556">                            var session = readStoredSession(c, sessionId);</span>
+<span class="nc" id="L557">                            expirePending(c, sessionId);</span>
+<span class="nc" id="L558">                            var prior = findOperation(c, sessionId, operation);</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">                            if (prior == null) throw PersistedSessionValidator.unavailable();</span>
+<span class="nc" id="L560">                            matchMessage(prior, request);</span>
+<span class="nc bnc" id="L561" title="All 2 branches missed.">                            if (!prior.status().equals(&quot;pending&quot;))</span>
+<span class="nc" id="L562">                                return replayMessage(session, prior, request);</span>
+<span class="nc" id="L563">                            ApiFailure rejected = null;</span>
+<span class="nc" id="L564">                            if (Instant.parse(session.expiresAt()).toEpochMilli()</span>
+<span class="nc bnc" id="L565" title="All 2 branches missed.">                                    &lt;= System.currentTimeMillis())</span>
+<span class="nc" id="L566">                                rejected = new ApiFailure(410, &quot;SESSION_EXPIRED&quot;);</span>
+<span class="nc bnc" id="L567" title="All 2 branches missed.">                            else if (session.version() != request.expectedVersion())</span>
+<span class="nc" id="L568">                                rejected = new ApiFailure(409, &quot;SESSION_VERSION_CONFLICT&quot;);</span>
+<span class="nc bnc" id="L569" title="All 2 branches missed.">                            else if (reply == null</span>
+<span class="nc bnc" id="L570" title="All 2 branches missed.">                                    || reply.text() == null</span>
+<span class="nc bnc" id="L571" title="All 2 branches missed.">                                    || reply.text().isBlank()</span>
+<span class="nc bnc" id="L572" title="All 2 branches missed.">                                    || reply.text().length() &gt; 16384</span>
+<span class="nc bnc" id="L573" title="All 2 branches missed.">                                    || reply.provider() == null</span>
+<span class="nc bnc" id="L574" title="All 2 branches missed.">                                    || reply.provider().isBlank()</span>
+<span class="nc bnc" id="L575" title="All 2 branches missed.">                                    || reply.provider().length() &gt; 100</span>
+<span class="nc bnc" id="L576" title="All 2 branches missed.">                                    || reply.model() == null</span>
+<span class="nc bnc" id="L577" title="All 2 branches missed.">                                    || reply.model().isBlank()</span>
+<span class="nc bnc" id="L578" title="All 2 branches missed.">                                    || reply.model().length() &gt; 200</span>
+<span class="nc bnc" id="L579" title="All 4 branches missed.">                                    || (reply.inputTokens() != null &amp;&amp; reply.inputTokens() &lt; 0)</span>
+<span class="nc bnc" id="L580" title="All 4 branches missed.">                                    || (reply.outputTokens() != null &amp;&amp; reply.outputTokens() &lt; 0))</span>
+<span class="nc" id="L581">                                rejected = new ApiFailure(503, &quot;ASSISTANT_PROVIDER_UNAVAILABLE&quot;);</span>
+<span class="nc bnc" id="L582" title="All 2 branches missed.">                            if (rejected != null) {</span>
+<span class="nc" id="L583">                                recordFailure(c, sessionId, operation, rejected);</span>
+<span class="nc" id="L584">                                return new MessageOutcome(session, false, rejected);</span>
+                            }
+<span class="nc" id="L586">                            long now = System.currentTimeMillis(), version = session.version() + 1;</span>
+<span class="nc" id="L587">                            try (var update =</span>
+<span class="nc" id="L588">                                    c.prepareStatement(</span>
+                                            &quot;UPDATE session_operations SET&quot;
+                                                + &quot; status='completed',committed_version=? WHERE&quot;
+                                                + &quot; session_id=? AND operation_id=? AND&quot;
+                                                + &quot; status='pending'&quot;)) {
+<span class="nc" id="L593">                                update.setLong(1, version);</span>
+<span class="nc" id="L594">                                update.setString(2, sessionId);</span>
+<span class="nc" id="L595">                                update.setString(3, operation);</span>
+<span class="nc bnc" id="L596" title="All 2 branches missed.">                                if (update.executeUpdate() != 1)</span>
+<span class="nc" id="L597">                                    throw PersistedSessionValidator.unavailable();</span>
+                            }
+<span class="nc" id="L599">                            try (var insert =</span>
+<span class="nc" id="L600">                                    c.prepareStatement(</span>
+                                            &quot;INSERT INTO session_chat_turns VALUES&quot;
+                                                    + &quot; (?,?,?,?,?,?,?,?,?,?,?)&quot;)) {
+<span class="nc" id="L603">                                insert.setString(1, sessionId);</span>
+<span class="nc" id="L604">                                insert.setLong(2, version);</span>
+<span class="nc" id="L605">                                insert.setString(3, operation);</span>
+<span class="nc" id="L606">                                insert.setLong(4, request.expectedVersion());</span>
+<span class="nc" id="L607">                                insert.setString(5, request.text());</span>
+<span class="nc" id="L608">                                insert.setString(6, reply.text());</span>
+<span class="nc" id="L609">                                insert.setLong(7, now);</span>
+<span class="nc" id="L610">                                insert.setString(8, reply.provider());</span>
+<span class="nc" id="L611">                                insert.setString(9, reply.model());</span>
+<span class="nc" id="L612">                                insert.setObject(10, reply.inputTokens());</span>
+<span class="nc" id="L613">                                insert.setObject(11, reply.outputTokens());</span>
+<span class="nc" id="L614">                                insert.executeUpdate();</span>
+                            }
+<span class="nc" id="L616">                            try (var update =</span>
+<span class="nc" id="L617">                                    c.prepareStatement(</span>
+                                            &quot;UPDATE sessions SET version=?,updated_at=? WHERE id=?&quot;
+                                                    + &quot; AND version=?&quot;)) {
+<span class="nc" id="L620">                                update.setLong(1, version);</span>
+<span class="nc" id="L621">                                update.setLong(2, now);</span>
+<span class="nc" id="L622">                                update.setString(3, sessionId);</span>
+<span class="nc" id="L623">                                update.setLong(4, request.expectedVersion());</span>
+<span class="nc bnc" id="L624" title="All 2 branches missed.">                                if (update.executeUpdate() != 1)</span>
+<span class="nc" id="L625">                                    throw new ApiFailure(409, &quot;SESSION_VERSION_CONFLICT&quot;);</span>
+                            }
+<span class="nc" id="L627">                            return new MessageOutcome(load(c, sessionId), false, null);</span>
+                        })
+<span class="nc" id="L629">                .checked();</span>
+    }
+
+    void failMessage(String id, SessionMessage request, ApiFailure failure) {
+<span class="nc" id="L633">        String sessionId = uuid(id), operation = uuid(request.operationId());</span>
+<span class="nc" id="L634">        store.transact(</span>
+                c -&gt; {
+<span class="nc" id="L636">                    readStoredSession(c, sessionId);</span>
+<span class="nc" id="L637">                    expirePending(c, sessionId);</span>
+<span class="nc" id="L638">                    var prior = findOperation(c, sessionId, operation);</span>
+<span class="nc bnc" id="L639" title="All 2 branches missed.">                    if (prior == null) throw PersistedSessionValidator.unavailable();</span>
+<span class="nc" id="L640">                    matchMessage(prior, request);</span>
+<span class="nc bnc" id="L641" title="All 2 branches missed.">                    if (prior.status().equals(&quot;pending&quot;))</span>
+<span class="nc" id="L642">                        recordFailure(c, sessionId, operation, failure);</span>
+<span class="nc" id="L643">                    return null;</span>
+                });
+<span class="nc" id="L645">    }</span>
+
+    private Operation findOperation(Connection c, String session, String operation)
+            throws SQLException {
+<span class="nc" id="L649">        return SessionOperations.read(c, session).stream()</span>
+<span class="nc" id="L650">                .filter(op -&gt; op.id().equals(operation))</span>
+<span class="nc" id="L651">                .findFirst()</span>
+<span class="nc" id="L652">                .orElse(null);</span>
+    }
+
+    private void matchMessage(Operation prior, SessionMessage request) {
+<span class="nc bnc" id="L656" title="All 2 branches missed.">        if (!prior.kind().equals(&quot;message&quot;)</span>
+<span class="nc" id="L657">                || !prior.fingerprint()</span>
+<span class="nc bnc" id="L658" title="All 2 branches missed.">                        .equals(</span>
+<span class="nc" id="L659">                                SessionOperations.fingerprint(</span>
+<span class="nc" id="L660">                                        &quot;message&quot;, request.text(), request.expectedVersion())))</span>
+<span class="nc" id="L661">            throw new ApiFailure(409, &quot;OPERATION_CONFLICT&quot;);</span>
+<span class="nc" id="L662">    }</span>
+
+    private MessageOutcome replayMessage(Session session, Operation prior, SessionMessage request) {
+<span class="nc" id="L665">        matchMessage(prior, request);</span>
+<span class="nc" id="L666">        requireActive(session);</span>
+<span class="nc bnc" id="L667" title="All 2 branches missed.">        if (prior.status().equals(&quot;completed&quot;)) return new MessageOutcome(session, true, null);</span>
+<span class="nc bnc" id="L668" title="All 2 branches missed.">        if (prior.status().equals(&quot;failed&quot;))</span>
+<span class="nc" id="L669">            return new MessageOutcome(</span>
+<span class="nc" id="L670">                    session, false, new ApiFailure(prior.errorStatus(), prior.errorCode()));</span>
+<span class="nc" id="L671">        return new MessageOutcome(</span>
+                session, false, new ApiFailure(409, &quot;ASSISTANT_REQUEST_IN_PROGRESS&quot;));
+    }
+
+    private void expirePending(Connection c, String session) throws SQLException {
+<span class="nc" id="L676">        admission.unknown(c, session, System.currentTimeMillis());</span>
+<span class="nc" id="L677">        try (var update =</span>
+<span class="nc" id="L678">                c.prepareStatement(</span>
+                        &quot;&quot;&quot;
+UPDATE session_operations SET status='failed',error_status=503,error_code='ASSISTANT_OUTCOME_UNKNOWN'
+WHERE session_id=? AND status='pending' AND deadline&lt;=?
+&quot;&quot;&quot;)) {
+<span class="nc" id="L683">            update.setString(1, session);</span>
+<span class="nc" id="L684">            update.setLong(2, System.currentTimeMillis());</span>
+<span class="nc" id="L685">            update.executeUpdate();</span>
+        }
+<span class="nc" id="L687">    }</span>
+
+    private void recordFailure(Connection c, String session, String operation, ApiFailure failure)
+            throws SQLException {
+<span class="nc" id="L691">        try (var update =</span>
+<span class="nc" id="L692">                c.prepareStatement(</span>
+                        &quot;UPDATE session_operations SET status='failed',error_status=?,error_code=?&quot;
+                                + &quot; WHERE session_id=? AND operation_id=? AND status='pending'&quot;)) {
+<span class="nc" id="L695">            update.setInt(1, failure.status());</span>
+<span class="nc" id="L696">            update.setString(2, failure.code());</span>
+<span class="nc" id="L697">            update.setString(3, session);</span>
+<span class="nc" id="L698">            update.setString(4, operation);</span>
+<span class="nc" id="L699">            update.executeUpdate();</span>
+        }
+<span class="nc" id="L701">    }</span>
+
+    private void requireVersion(Session session, long expected) {
+<span class="nc bnc" id="L704" title="All 2 branches missed.">        if (session.version() != expected) throw new ApiFailure(409, &quot;SESSION_VERSION_CONFLICT&quot;);</span>
+<span class="nc" id="L705">    }</span>
+
+    private Session load(Connection c, String id) throws Exception {
+<span class="nc" id="L708">        var session = readStoredSession(c, id);</span>
+<span class="nc" id="L709">        requireActive(session);</span>
+<span class="nc" id="L710">        return session;</span>
+    }
+
+    private void requireActive(Session session) {
+<span class="nc bnc" id="L714" title="All 2 branches missed.">        if (Instant.parse(session.expiresAt()).toEpochMilli() &lt;= System.currentTimeMillis())</span>
+<span class="nc" id="L715">            throw new ApiFailure(410, &quot;SESSION_EXPIRED&quot;);</span>
+<span class="nc" id="L716">    }</span>
+
+    private Session readStoredSession(Connection c, String id) throws Exception {
+<span class="nc" id="L719">        try (var query = c.prepareStatement(&quot;SELECT * FROM sessions WHERE id=?&quot;)) {</span>
+<span class="nc" id="L720">            query.setString(1, id);</span>
+<span class="nc" id="L721">            try (var result = query.executeQuery()) {</span>
+<span class="nc bnc" id="L722" title="All 2 branches missed.">                if (!result.next()) throw new ApiFailure(404, &quot;SESSION_NOT_FOUND&quot;);</span>
+<span class="nc" id="L723">                Recipe recipe =</span>
+<span class="nc" id="L724">                        persisted.readValue(storedText(result, &quot;recipe_json&quot;), Recipe.class);</span>
+<span class="nc" id="L725">                var state =</span>
+                        new PersistedSessionValidator.State(
+<span class="nc" id="L727">                                storedText(result, &quot;id&quot;),</span>
+<span class="nc" id="L728">                                storedText(result, &quot;create_operation&quot;),</span>
+<span class="nc" id="L729">                                storedText(result, &quot;recipe_id&quot;),</span>
+<span class="nc" id="L730">                                storedText(result, &quot;corpus_version&quot;),</span>
+                                recipe,
+<span class="nc" id="L732">                                Status.valueOf(storedText(result, &quot;status&quot;)),</span>
+<span class="nc" id="L733">                                Math.toIntExact(storedInteger(result, &quot;current_step&quot;)),</span>
+<span class="nc" id="L734">                                storedInteger(result, &quot;version&quot;),</span>
+<span class="nc" id="L735">                                storedInteger(result, &quot;created_at&quot;),</span>
+<span class="nc" id="L736">                                storedInteger(result, &quot;updated_at&quot;),</span>
+<span class="nc" id="L737">                                storedInteger(result, &quot;expires_at&quot;));</span>
+<span class="nc" id="L738">                var history = new ArrayList&lt;PersistedSessionValidator.Event&gt;();</span>
+<span class="nc" id="L739">                try (var events =</span>
+<span class="nc" id="L740">                        c.prepareStatement(</span>
+                                &quot;SELECT * FROM session_actions WHERE session_id=? ORDER BY version&quot;
+                                        + &quot; LIMIT ?&quot;)) {
+<span class="nc" id="L743">                    events.setString(1, id);</span>
+<span class="nc" id="L744">                    events.setInt(2, MAX_ACTIONS + 1);</span>
+<span class="nc" id="L745">                    try (var rows = events.executeQuery()) {</span>
+<span class="nc bnc" id="L746" title="All 2 branches missed.">                        while (rows.next())</span>
+<span class="nc" id="L747">                            history.add(</span>
+                                    new PersistedSessionValidator.Event(
+<span class="nc" id="L749">                                            storedText(rows, &quot;operation_id&quot;),</span>
+<span class="nc" id="L750">                                            Action.valueOf(storedText(rows, &quot;action&quot;)),</span>
+<span class="nc" id="L751">                                            storedInteger(rows, &quot;expected_version&quot;),</span>
+<span class="nc" id="L752">                                            storedInteger(rows, &quot;version&quot;),</span>
+<span class="nc" id="L753">                                            Math.toIntExact(storedInteger(rows, &quot;current_step&quot;)),</span>
+<span class="nc" id="L754">                                            storedInteger(rows, &quot;created_at&quot;)));</span>
+                    }
+                }
+<span class="nc" id="L757">                var turns = new ArrayList&lt;PersistedSessionValidator.Turn&gt;();</span>
+<span class="nc" id="L758">                try (var queryTurns =</span>
+<span class="nc" id="L759">                        c.prepareStatement(</span>
+                                &quot;SELECT * FROM session_chat_turns WHERE session_id=? ORDER BY&quot;
+                                        + &quot; version LIMIT 31&quot;)) {
+<span class="nc" id="L762">                    queryTurns.setString(1, id);</span>
+<span class="nc" id="L763">                    try (var rows = queryTurns.executeQuery()) {</span>
+<span class="nc bnc" id="L764" title="All 2 branches missed.">                        while (rows.next())</span>
+<span class="nc" id="L765">                            turns.add(</span>
+                                    new PersistedSessionValidator.Turn(
+<span class="nc" id="L767">                                            storedText(rows, &quot;operation_id&quot;),</span>
+<span class="nc" id="L768">                                            storedInteger(rows, &quot;expected_version&quot;),</span>
+<span class="nc" id="L769">                                            storedInteger(rows, &quot;version&quot;),</span>
+<span class="nc" id="L770">                                            storedText(rows, &quot;user_text&quot;),</span>
+<span class="nc" id="L771">                                            storedText(rows, &quot;assistant_text&quot;),</span>
+<span class="nc" id="L772">                                            storedInteger(rows, &quot;created_at&quot;),</span>
+<span class="nc" id="L773">                                            storedText(rows, &quot;provider&quot;),</span>
+<span class="nc" id="L774">                                            storedText(rows, &quot;model&quot;),</span>
+<span class="nc" id="L775">                                            SessionOperations.nullableInteger(rows, &quot;input_tokens&quot;),</span>
+<span class="nc" id="L776">                                            SessionOperations.nullableInteger(</span>
+                                                    rows, &quot;output_tokens&quot;)));
+                    }
+                }
+<span class="nc" id="L780">                storedValidator.validate(state, history, turns);</span>
+<span class="nc" id="L781">                storedValidator.validateOperations(</span>
+<span class="nc" id="L782">                        state, history, turns, SessionOperations.read(c, id));</span>
+<span class="nc" id="L783">                var events =</span>
+<span class="nc" id="L784">                        history.stream()</span>
+<span class="nc" id="L785">                                .map(</span>
+                                        event -&gt;
+<span class="nc" id="L787">                                                new ActionEvent(</span>
+<span class="nc" id="L788">                                                        event.operationId(),</span>
+<span class="nc" id="L789">                                                        event.action(),</span>
+<span class="nc" id="L790">                                                        event.version(),</span>
+<span class="nc" id="L791">                                                        event.currentStep(),</span>
+<span class="nc" id="L792">                                                        instant(event.createdAt())))</span>
+<span class="nc" id="L793">                                .toList();</span>
+<span class="nc" id="L794">                var messages = new ArrayList&lt;Message&gt;();</span>
+<span class="nc bnc" id="L795" title="All 2 branches missed.">                for (var turn : turns) {</span>
+<span class="nc" id="L796">                    messages.add(new Message(&quot;user&quot;, turn.userText()));</span>
+<span class="nc" id="L797">                    messages.add(new Message(&quot;assistant&quot;, turn.assistantText()));</span>
+<span class="nc" id="L798">                }</span>
+<span class="nc" id="L799">                return new Session(</span>
+                        id,
+<span class="nc" id="L801">                        state.corpusVersion(),</span>
+<span class="nc" id="L802">                        recipe.updatedAt(),</span>
+                        recipe,
+<span class="nc" id="L804">                        state.status(),</span>
+<span class="nc" id="L805">                        state.currentStep(),</span>
+<span class="nc" id="L806">                        recipe.instructions().size(),</span>
+<span class="nc" id="L807">                        state.version(),</span>
+<span class="nc" id="L808">                        instant(state.createdAt()),</span>
+<span class="nc" id="L809">                        instant(state.updatedAt()),</span>
+<span class="nc" id="L810">                        instant(state.expiresAt()),</span>
+                        events,
+                        messages);
+            }
+<span class="nc" id="L814">        } catch (ApiFailure e) {</span>
+<span class="nc" id="L815">            throw e;</span>
+<span class="nc" id="L816">        } catch (Exception e) {</span>
+<span class="nc" id="L817">            throw PersistedSessionValidator.unavailable();</span>
+        }
+    }
+
+    private String storedText(ResultSet row, String field) throws SQLException {
+<span class="nc bnc" id="L822" title="All 2 branches missed.">        if (row.getObject(field) instanceof String value) return value;</span>
+<span class="nc" id="L823">        throw PersistedSessionValidator.unavailable();</span>
+    }
+
+    private long storedInteger(ResultSet row, String field) throws SQLException {
+<span class="nc" id="L827">        Object value = row.getObject(field);</span>
+<span class="nc bnc" id="L828" title="All 4 branches missed.">        if (value instanceof Integer || value instanceof Long) return ((Number) value).longValue();</span>
+<span class="nc" id="L829">        throw PersistedSessionValidator.unavailable();</span>
+    }
+
+    private String instant(long time) {
+<span class="nc" id="L833">        return Instant.ofEpochMilli(time).toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

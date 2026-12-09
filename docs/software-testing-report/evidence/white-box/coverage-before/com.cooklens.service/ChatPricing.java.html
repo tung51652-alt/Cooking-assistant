@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChatPricing.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">ChatPricing.java</span></div><h1>ChatPricing.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import com.cooklens.client.ChatProvider.Prompt;
+import com.cooklens.config.LlmSettings;
+import com.cooklens.config.LlmSettings.Connection;
+import com.cooklens.exception.ApiFailure;
+import org.springframework.stereotype.Component;
+
+@Component
+<span class="fc" id="L10">public class ChatPricing {</span>
+    public record Quote(
+            long reservedMicros, long inputRateMicrosPerMillion, long outputRateMicrosPerMillion) {
+<span class="fc" id="L13">        public Quote {</span>
+<span class="pc bpc" id="L14" title="3 of 6 branches missed.">            if (reservedMicros &lt; 0</span>
+                    || inputRateMicrosPerMillion &lt; 0
+<span class="nc" id="L16">                    || outputRateMicrosPerMillion &lt; 0) throw new IllegalArgumentException();</span>
+<span class="fc" id="L17">        }</span>
+    }
+
+    // Paid endpoints require a verified pricing/token-bound policy before they can be enabled.
+    public Quote quote(Connection config, Prompt prompt) {
+<span class="fc bfc" id="L22" title="All 2 branches covered.">        if (config.byok()) return new Quote(0, 0, 0);</span>
+<span class="fc" id="L23">        var uri = config.endpoint();</span>
+<span class="fc bfc" id="L24" title="All 2 branches covered.">        if (&quot;https&quot;.equals(uri.getScheme())</span>
+<span class="fc bfc" id="L25" title="All 2 branches covered.">                &amp;&amp; &quot;integrate.api.nvidia.com&quot;.equalsIgnoreCase(uri.getHost())</span>
+<span class="pc bpc" id="L26" title="1 of 4 branches missed.">                &amp;&amp; (uri.getPort() == -1 || uri.getPort() == 443)</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">                &amp;&amp; uri.getPath().equals(&quot;/v1/chat/completions&quot;)</span>
+<span class="fc bfc" id="L28" title="All 2 branches covered.">                &amp;&amp; LlmSettings.NVIDIA_TRIAL_MODELS.contains(config.model()))</span>
+<span class="fc" id="L29">            return new Quote(0, 0, 0);</span>
+<span class="fc bfc" id="L30" title="All 2 branches covered.">        if (&quot;https&quot;.equals(uri.getScheme())</span>
+<span class="fc bfc" id="L31" title="All 2 branches covered.">                &amp;&amp; &quot;generativelanguage.googleapis.com&quot;.equalsIgnoreCase(uri.getHost())</span>
+<span class="pc bpc" id="L32" title="1 of 4 branches missed.">                &amp;&amp; (uri.getPort() == -1 || uri.getPort() == 443)</span>
+<span class="fc bfc" id="L33" title="All 2 branches covered.">                &amp;&amp; uri.getPath().equals(&quot;/v1beta/openai/chat/completions&quot;)</span>
+<span class="fc bfc" id="L34" title="All 2 branches covered.">                &amp;&amp; LlmSettings.GEMINI_MODELS.contains(config.model())) {</span>
+            // Reserve two attempts at the model's hard text-input limit. A cancelled timeout can
+            // still be billed; the adapter keeps usage unknown when it retries that timeout.
+            // Standard text paid ceiling for 3.5 verified 2026-11-27: $0.30 input / $2.50 output.
+            // Retain the 2026-11-25 legacy 3.1 policy: $0.25 / $1.50 per million.
+<span class="fc bfc" id="L39" title="All 2 branches covered.">            long inputRate = config.model().equals(LlmSettings.GEMINI_MODEL) ? 300_000L : 250_000L;</span>
+            long outputRate =
+<span class="fc bfc" id="L41" title="All 2 branches covered.">                    config.model().equals(LlmSettings.GEMINI_MODEL) ? 2_500_000L : 1_500_000L;</span>
+<span class="fc" id="L42">            long reserved =</span>
+<span class="fc" id="L43">                    (1_048_576L * inputRate + config.maxOutputTokens() * outputRate + 999_999L)</span>
+                            / 1_000_000L;
+<span class="fc" id="L45">            return new Quote(2 * reserved, inputRate, outputRate);</span>
+        }
+<span class="fc" id="L47">        throw new ApiFailure(503, &quot;ASSISTANT_NOT_CONFIGURED&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

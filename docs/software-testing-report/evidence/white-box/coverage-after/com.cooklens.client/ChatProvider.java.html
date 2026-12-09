@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChatProvider.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.client</a> &gt; <span class="el_source">ChatProvider.java</span></div><h1>ChatProvider.java</h1><pre class="source lang-java linenums">package com.cooklens.client;
+
+import com.cooklens.config.LlmSettings;
+import com.cooklens.exception.ApiFailure;
+import java.util.List;
+
+public interface ChatProvider {
+<span class="nc" id="L8">    enum Role {</span>
+<span class="nc" id="L9">        system,</span>
+<span class="nc" id="L10">        user,</span>
+<span class="nc" id="L11">        assistant</span>
+    }
+
+<span class="nc" id="L14">    record Message(Role role, String text) {</span>
+        @Override
+        public String toString() {
+<span class="nc" id="L17">            return &quot;Chat message (content omitted)&quot;;</span>
+        }
+    }
+
+    record Prompt(List&lt;Message&gt; messages) {
+<span class="nc" id="L22">        public Prompt {</span>
+<span class="nc" id="L23">            messages = List.copyOf(messages);</span>
+<span class="nc" id="L24">        }</span>
+
+        @Override
+        public String toString() {
+<span class="nc" id="L28">            return &quot;Chat prompt (content omitted)&quot;;</span>
+        }
+    }
+
+<span class="nc" id="L32">    record Usage(Long inputTokens, Long outputTokens) {</span>
+        public static Usage unknown() {
+<span class="nc" id="L34">            return new Usage(null, null);</span>
+        }
+    }
+
+<span class="nc" id="L38">    record Completion(String text, String provider, String model, Usage usage) {</span>
+        @Override
+        public String toString() {
+<span class="nc" id="L41">            return &quot;Chat completion (content omitted)&quot;;</span>
+        }
+    }
+
+    // Retain safe usage metadata even when a completion cannot be shown or committed.
+    final class Failure extends ApiFailure {
+        private final Usage usage;
+
+        public Failure(int status, String code, Usage usage) {
+<span class="nc" id="L50">            super(status, code);</span>
+<span class="nc" id="L51">            this.usage = usage;</span>
+<span class="nc" id="L52">        }</span>
+
+        public Usage usage() {
+<span class="nc" id="L55">            return usage;</span>
+        }
+    }
+
+    void requireConfigured();
+
+    default void validate(Prompt prompt) {
+<span class="nc" id="L62">        ChatPromptLimits.validate(prompt, 6000);</span>
+<span class="nc" id="L63">    }</span>
+
+    default void validate(Prompt prompt, LlmSettings.Connection config) {
+<span class="nc" id="L66">        validate(prompt);</span>
+<span class="nc" id="L67">    }</span>
+
+    Completion complete(Prompt prompt);
+
+    default Completion complete(Prompt prompt, LlmSettings.Connection config) {
+<span class="nc" id="L72">        return complete(prompt);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

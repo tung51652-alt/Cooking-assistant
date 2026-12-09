@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AssistantModels.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.dto</a> &gt; <span class="el_source">AssistantModels.java</span></div><h1>AssistantModels.java</h1><pre class="source lang-java linenums">package com.cooklens.dto;
+
+import com.cooklens.dto.ApiModels.Recipe;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.*;
+import java.util.List;
+
+public final class AssistantModels {
+    private AssistantModels() {}
+
+<span class="fc" id="L12">    public enum Action {</span>
+<span class="fc" id="L13">        start,</span>
+<span class="fc" id="L14">        next,</span>
+<span class="fc" id="L15">        previous,</span>
+<span class="fc" id="L16">        repeat,</span>
+<span class="fc" id="L17">        finish</span>
+    }
+
+<span class="fc" id="L20">    public enum Status {</span>
+<span class="fc" id="L21">        ready,</span>
+<span class="fc" id="L22">        cooking,</span>
+<span class="fc" id="L23">        finished</span>
+    }
+
+<span class="fc" id="L26">    public record CreateSession(</span>
+            @NotBlank
+                    @Pattern(regexp = &quot;[a-z0-9][a-z0-9_-]{0,79}&quot;)
+                    @JsonProperty(value = &quot;recipe_id&quot;, required = true)
+                    String recipeId,
+            @NotBlank @Size(max = 100) @JsonProperty(value = &quot;corpus_version&quot;, required = true)
+                    String corpusVersion,
+            @NotNull @Schema(format = &quot;uuid&quot;) @JsonProperty(value = &quot;operation_id&quot;, required = true)
+                    String operationId) {}
+
+<span class="fc" id="L36">    public record SessionAction(</span>
+            @NotNull @JsonProperty(value = &quot;action&quot;, required = true) Action action,
+            @NotNull @Min(0) @JsonProperty(value = &quot;expected_version&quot;, required = true)
+                    Long expectedVersion,
+            @NotNull @Schema(format = &quot;uuid&quot;) @JsonProperty(value = &quot;operation_id&quot;, required = true)
+                    String operationId) {}
+
+<span class="fc" id="L43">    public record SessionMessage(</span>
+            @NotBlank @Size(max = 2000) @JsonProperty(value = &quot;text&quot;, required = true) String text,
+            @NotNull @Min(0) @JsonProperty(value = &quot;expected_version&quot;, required = true)
+                    Long expectedVersion,
+            @NotNull @Schema(format = &quot;uuid&quot;) @JsonProperty(value = &quot;operation_id&quot;, required = true)
+                    String operationId) {}
+
+<span class="fc" id="L50">    public record ActionEvent(</span>
+            @JsonProperty(value = &quot;operation_id&quot;, required = true) String operationId,
+            @JsonProperty(value = &quot;action&quot;, required = true) Action action,
+            @JsonProperty(value = &quot;version&quot;, required = true) long version,
+            @JsonProperty(value = &quot;current_step&quot;, required = true) int currentStep,
+            @JsonProperty(value = &quot;created_at&quot;, required = true) String createdAt) {}
+
+<span class="fc" id="L57">    public record Message(</span>
+            @JsonProperty(value = &quot;role&quot;, required = true) String role,
+            @JsonProperty(value = &quot;text&quot;, required = true) String text) {}
+
+<span class="fc" id="L61">    public record Session(</span>
+            @Schema(format = &quot;uuid&quot;) @JsonProperty(value = &quot;id&quot;, required = true) String id,
+            @JsonProperty(value = &quot;corpus_version&quot;, required = true) String corpusVersion,
+            @JsonProperty(value = &quot;recipe_version&quot;, required = true) String recipeVersion,
+            @JsonProperty(value = &quot;recipe&quot;, required = true) Recipe recipe,
+            @JsonProperty(value = &quot;status&quot;, required = true) Status status,
+            @JsonProperty(value = &quot;current_step&quot;, required = true) int currentStep,
+            @JsonProperty(value = &quot;total_steps&quot;, required = true) int totalSteps,
+            @JsonProperty(value = &quot;version&quot;, required = true) long version,
+            @JsonProperty(value = &quot;created_at&quot;, required = true) String createdAt,
+            @JsonProperty(value = &quot;updated_at&quot;, required = true) String updatedAt,
+            @JsonProperty(value = &quot;expires_at&quot;, required = true) String expiresAt,
+            @JsonProperty(value = &quot;history&quot;, required = true) List&lt;ActionEvent&gt; history,
+            @JsonProperty(value = &quot;messages&quot;, required = true) List&lt;Message&gt; messages) {}
+
+<span class="fc" id="L76">    public record SessionResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;session&quot;, required = true) Session session) {}
+
+<span class="fc" id="L81">    public record LlmTestRequest(</span>
+            @NotBlank @JsonProperty(value = &quot;provider&quot;, required = true) String provider,
+            @JsonProperty(&quot;base_url&quot;) String baseUrl,
+            @NotBlank @JsonProperty(value = &quot;model&quot;, required = true) String model,
+            @NotBlank @JsonProperty(value = &quot;api_key&quot;, required = true) String apiKey) {
+        @Override
+        public String toString() {
+<span class="nc" id="L88">            return &quot;LlmTestRequest(provider=&quot;</span>
+                    + provider
+                    + &quot;, model=&quot;
+                    + model
+                    + &quot;, api_key=[redacted])&quot;;
+        }
+    }
+
+<span class="fc" id="L96">    public record LlmTestResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;ok&quot;, required = true) boolean ok,
+            @JsonProperty(value = &quot;provider&quot;, required = true) String provider,
+            @JsonProperty(value = &quot;model&quot;, required = true) String model,
+            @JsonProperty(value = &quot;reply&quot;, required = true) String reply,
+            @JsonProperty(value = &quot;latency_ms&quot;, required = true) long latencyMs) {}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

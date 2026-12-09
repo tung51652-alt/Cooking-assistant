@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiModels.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.dto</a> &gt; <span class="el_source">ApiModels.java</span></div><h1>ApiModels.java</h1><pre class="source lang-java linenums">package com.cooklens.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+public final class ApiModels {
+    private ApiModels() {}
+
+<span class="fc" id="L14">    public record Dish(</span>
+            @Min(0) @Max(29) @JsonProperty(value = &quot;class_id&quot;, required = true) int classId,
+            @NotBlank @JsonProperty(value = &quot;normalized_dish&quot;, required = true)
+                    String normalizedDish,
+            @NotBlank @JsonProperty(value = &quot;display_name&quot;, required = true) String displayName) {}
+
+<span class="fc" id="L20">    public record Prediction(</span>
+            @Min(1) @Max(3) @JsonProperty(value = &quot;rank&quot;, required = true) int rank,
+            @Min(0) @Max(29) @JsonProperty(value = &quot;class_id&quot;, required = true) int classId,
+            @NotBlank @JsonProperty(value = &quot;normalized_dish&quot;, required = true)
+                    String normalizedDish,
+            @NotBlank @JsonProperty(value = &quot;display_name&quot;, required = true) String displayName,
+            @DecimalMin(&quot;0&quot;) @DecimalMax(&quot;1&quot;) @JsonProperty(value = &quot;confidence&quot;, required = true)
+                    double confidence) {}
+
+<span class="fc" id="L29">    public record Source(</span>
+            @NotBlank @JsonProperty(value = &quot;name&quot;, required = true) String name,
+            @NotBlank @JsonProperty(value = &quot;url&quot;, required = true) String url,
+            @NotBlank @JsonProperty(value = &quot;license&quot;, required = true) String license,
+            @NotBlank @JsonProperty(value = &quot;retrieved_at&quot;, required = true) String retrievedAt,
+            @NotBlank @JsonProperty(value = &quot;attribution&quot;, required = true) String attribution,
+            @Schema(nullable = true) @JsonProperty(value = &quot;revision_url&quot;, required = true)
+                    String revisionUrl,
+            @NotNull @JsonProperty(value = &quot;modifications&quot;, required = true)
+                    String modifications) {}
+
+<span class="fc" id="L40">    public record Ingredient(</span>
+            @NotBlank @JsonProperty(value = &quot;name&quot;, required = true) String name,
+            @NotBlank @JsonProperty(value = &quot;normalized_name&quot;, required = true)
+                    String normalizedName,
+            @JsonProperty(value = &quot;optional&quot;, required = true) boolean optional,
+            @Positive @Schema(nullable = true) @JsonProperty(value = &quot;quantity&quot;, required = true)
+                    BigDecimal quantity,
+            @Schema(nullable = true) @JsonProperty(value = &quot;unit&quot;, required = true) String unit,
+            @Schema(nullable = true) @JsonProperty(value = &quot;note&quot;, required = true) String note) {}
+
+<span class="fc" id="L50">    public record Instruction(</span>
+            @Positive @JsonProperty(value = &quot;step&quot;, required = true) int step,
+            @NotBlank @JsonProperty(value = &quot;text&quot;, required = true) String text,
+            @Positive
+                    @Schema(nullable = true)
+                    @JsonProperty(value = &quot;duration_minutes&quot;, required = true)
+                    BigDecimal durationMinutes) {}
+
+<span class="fc" id="L58">    public record RecipeSummary(</span>
+            @NotBlank @JsonProperty(value = &quot;id&quot;, required = true) String id,
+            @NotBlank @JsonProperty(value = &quot;title&quot;, required = true) String title,
+            @NotBlank @JsonProperty(value = &quot;normalized_dish&quot;, required = true)
+                    String normalizedDish,
+            @NotBlank @JsonProperty(value = &quot;language&quot;, required = true) String language,
+            @NotBlank @JsonProperty(value = &quot;cuisine&quot;, required = true) String cuisine,
+            @Positive @Schema(nullable = true) @JsonProperty(value = &quot;servings&quot;, required = true)
+                    BigDecimal servings,
+            @Positive
+                    @Schema(nullable = true)
+                    @JsonProperty(value = &quot;prep_time_minutes&quot;, required = true)
+                    BigDecimal prepTimeMinutes,
+            @Positive
+                    @Schema(nullable = true)
+                    @JsonProperty(value = &quot;cook_time_minutes&quot;, required = true)
+                    BigDecimal cookTimeMinutes,
+            @NotNull @Size(max = 240) @JsonProperty(value = &quot;preview&quot;, required = true)
+                    String preview,
+            @Positive @JsonProperty(value = &quot;rank&quot;, required = true) int rank,
+            @DecimalMin(&quot;-1&quot;)
+                    @DecimalMax(&quot;1&quot;)
+                    @JsonProperty(value = &quot;retrieval_score&quot;, required = true)
+                    double retrievalScore,
+            @NotNull @Valid @JsonProperty(value = &quot;source&quot;, required = true) Source source) {}
+
+<span class="fc" id="L84">    public record Recipe(</span>
+            @NotBlank @JsonProperty(value = &quot;id&quot;, required = true) String id,
+            @NotBlank @JsonProperty(value = &quot;title&quot;, required = true) String title,
+            @NotBlank @JsonProperty(value = &quot;normalized_dish&quot;, required = true)
+                    String normalizedDish,
+            @NotBlank @JsonProperty(value = &quot;language&quot;, required = true) String language,
+            @NotBlank @JsonProperty(value = &quot;cuisine&quot;, required = true) String cuisine,
+            @Positive @Schema(nullable = true) @JsonProperty(value = &quot;servings&quot;, required = true)
+                    BigDecimal servings,
+            @Positive
+                    @Schema(nullable = true)
+                    @JsonProperty(value = &quot;prep_time_minutes&quot;, required = true)
+                    BigDecimal prepTimeMinutes,
+            @Positive
+                    @Schema(nullable = true)
+                    @JsonProperty(value = &quot;cook_time_minutes&quot;, required = true)
+                    BigDecimal cookTimeMinutes,
+            @NotEmpty @Valid @JsonProperty(value = &quot;ingredients&quot;, required = true)
+                    List&lt;@NotNull Ingredient&gt; ingredients,
+            @NotEmpty @Valid @JsonProperty(value = &quot;instructions&quot;, required = true)
+                    List&lt;@NotNull Instruction&gt; instructions,
+            @NotNull @JsonProperty(value = &quot;tags&quot;, required = true) List&lt;String&gt; tags,
+            @NotBlank @JsonProperty(value = &quot;created_at&quot;, required = true) String createdAt,
+            @NotBlank @JsonProperty(value = &quot;updated_at&quot;, required = true) String updatedAt,
+            @NotNull @Valid @JsonProperty(value = &quot;source&quot;, required = true) Source source) {}
+
+<span class="fc" id="L110">    public record SearchRequest(</span>
+            @NotBlank @JsonProperty(value = &quot;confirmed_dish&quot;, required = true) String confirmedDish,
+            @Schema(
+                            requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+                            defaultValue = &quot;3&quot;,
+                            minimum = &quot;1&quot;,
+                            maximum = &quot;3&quot;)
+                    @JsonProperty(&quot;top_k&quot;)
+                    Integer topK,
+            @Schema(maxLength = 200, nullable = true) String query) {}
+
+<span class="nc" id="L121">    public record ImageRequest(</span>
+            @Schema(type = &quot;string&quot;, format = &quot;binary&quot;, requiredMode = Schema.RequiredMode.REQUIRED)
+                    @JsonProperty(value = &quot;file&quot;, required = true)
+                    String file) {}
+
+<span class="fc" id="L126">    public record VisionResult(</span>
+            @JsonProperty(value = &quot;model_version&quot;, required = true) String modelVersion,
+            @JsonProperty(value = &quot;taxonomy_version&quot;, required = true) String taxonomyVersion,
+            @NotNull
+                    @Size(min = 3, max = 3)
+                    @Valid
+                    @JsonProperty(value = &quot;predictions&quot;, required = true)
+                    List&lt;@NotNull Prediction&gt; predictions) {}
+
+<span class="fc" id="L135">    public record DishesResult(</span>
+            @JsonProperty(value = &quot;taxonomy_version&quot;, required = true) String taxonomyVersion,
+            @NotNull
+                    @Size(min = 30, max = 30)
+                    @Valid
+                    @JsonProperty(value = &quot;dishes&quot;, required = true)
+                    List&lt;@NotNull Dish&gt; dishes) {}
+
+<span class="fc" id="L143">    public record SearchResult(</span>
+            @JsonProperty(value = &quot;corpus_version&quot;, required = true) String corpusVersion,
+            @JsonProperty(value = &quot;embedding_version&quot;, required = true) String embeddingVersion,
+            @JsonProperty(value = &quot;taxonomy_version&quot;, required = true) String taxonomyVersion,
+            @JsonProperty(value = &quot;confirmed_dish&quot;, required = true) String confirmedDish,
+            @NotNull @Size(max = 3) @Valid @JsonProperty(value = &quot;recipes&quot;, required = true)
+                    List&lt;@NotNull RecipeSummary&gt; recipes) {}
+
+<span class="fc" id="L151">    public record DetailResult(</span>
+            @JsonProperty(value = &quot;corpus_version&quot;, required = true) String corpusVersion,
+            @NotNull @Valid @JsonProperty(value = &quot;recipe&quot;, required = true) Recipe recipe) {}
+
+<span class="fc" id="L155">    public record DependencyState(</span>
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+            @Schema(nullable = true) String code,
+            @Schema(nullable = true) @JsonProperty(&quot;model_version&quot;) String modelVersion,
+            @Schema(nullable = true) @JsonProperty(&quot;taxonomy_version&quot;) String taxonomyVersion,
+            @Schema(nullable = true) @JsonProperty(&quot;corpus_version&quot;) String corpusVersion,
+            @Schema(nullable = true) @JsonProperty(&quot;embedding_version&quot;) String embeddingVersion) {}
+
+<span class="fc" id="L163">    public record PredictionResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;model_version&quot;, required = true) String modelVersion,
+            @JsonProperty(value = &quot;taxonomy_version&quot;, required = true) String taxonomyVersion,
+            @JsonProperty(value = &quot;predictions&quot;, required = true)
+                    List&lt;@NotNull Prediction&gt; predictions) {}
+
+<span class="fc" id="L171">    public record DishesResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;taxonomy_version&quot;, required = true) String taxonomyVersion,
+            @JsonProperty(value = &quot;dishes&quot;, required = true) List&lt;@NotNull Dish&gt; dishes) {}
+
+<span class="fc" id="L177">    public record SearchResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;corpus_version&quot;, required = true) String corpusVersion,
+            @JsonProperty(value = &quot;embedding_version&quot;, required = true) String embeddingVersion,
+            @JsonProperty(value = &quot;taxonomy_version&quot;, required = true) String taxonomyVersion,
+            @JsonProperty(value = &quot;confirmed_dish&quot;, required = true) String confirmedDish,
+            @JsonProperty(value = &quot;recipes&quot;, required = true)
+                    List&lt;@NotNull RecipeSummary&gt; recipes) {}
+
+<span class="fc" id="L187">    public record DetailResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;corpus_version&quot;, required = true) String corpusVersion,
+            @JsonProperty(value = &quot;recipe&quot;, required = true) Recipe recipe) {}
+
+<span class="fc" id="L193">    public record HealthResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;status&quot;, required = true) String status,
+            @JsonProperty(value = &quot;dependencies&quot;, required = true)
+                    Map&lt;String, DependencyState&gt; dependencies) {}
+
+<span class="fc" id="L200">    public record ErrorResponse(</span>
+            @JsonProperty(value = &quot;api_version&quot;, required = true) String apiVersion,
+            @JsonProperty(value = &quot;request_id&quot;, required = true) String requestId,
+            @JsonProperty(value = &quot;code&quot;, required = true) String code,
+            @JsonProperty(value = &quot;message&quot;, required = true) String message) {}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

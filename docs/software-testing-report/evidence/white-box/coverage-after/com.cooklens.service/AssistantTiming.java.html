@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AssistantTiming.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">AssistantTiming.java</span></div><h1>AssistantTiming.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import java.util.Locale;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+
+/** Request-local durations only; never stores identifiers or chat content. */
+public final class AssistantTiming {
+<span class="nc" id="L9">    public enum Stage {</span>
+<span class="nc" id="L10">        prepare,</span>
+<span class="nc" id="L11">        provider,</span>
+<span class="nc" id="L12">        persist</span>
+    }
+
+    private final LongSupplier clock;
+    private final long started;
+<span class="nc" id="L17">    private final long[] durations = new long[Stage.values().length];</span>
+
+    public AssistantTiming() {
+<span class="nc" id="L20">        this(System::nanoTime);</span>
+<span class="nc" id="L21">    }</span>
+
+<span class="nc" id="L23">    AssistantTiming(LongSupplier clock) {</span>
+<span class="nc" id="L24">        this.clock = clock;</span>
+<span class="nc" id="L25">        started = clock.getAsLong();</span>
+<span class="nc" id="L26">    }</span>
+
+    public &lt;T&gt; T measure(Stage stage, Supplier&lt;T&gt; work) {
+<span class="nc" id="L29">        long begin = clock.getAsLong();</span>
+        try {
+<span class="nc" id="L31">            return work.get();</span>
+        } finally {
+<span class="nc" id="L33">            durations[stage.ordinal()] += Math.max(0, clock.getAsLong() - begin);</span>
+        }
+    }
+
+    public String header() {
+<span class="nc" id="L38">        return String.format(</span>
+                Locale.ROOT,
+                &quot;assistant_prepare;dur=%.3f, assistant_provider;dur=%.3f,&quot;
+                        + &quot; assistant_persist;dur=%.3f, assistant_total;dur=%.3f&quot;,
+<span class="nc" id="L42">                durations[0] / 1_000_000.0,</span>
+<span class="nc" id="L43">                durations[1] / 1_000_000.0,</span>
+<span class="nc" id="L44">                durations[2] / 1_000_000.0,</span>
+<span class="nc" id="L45">                Math.max(0, clock.getAsLong() - started) / 1_000_000.0);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

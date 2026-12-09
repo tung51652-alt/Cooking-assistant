@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiFailure.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.exception</a> &gt; <span class="el_source">ApiFailure.java</span></div><h1>ApiFailure.java</h1><pre class="source lang-java linenums">package com.cooklens.exception;
+
+public class ApiFailure extends RuntimeException {
+    private final int status;
+    private final String code;
+
+    public ApiFailure(int status, String code) {
+<span class="fc" id="L8">        super(code);</span>
+<span class="fc" id="L9">        this.status = status;</span>
+<span class="fc" id="L10">        this.code = code;</span>
+<span class="fc" id="L11">    }</span>
+
+    public int status() {
+<span class="fc" id="L14">        return status;</span>
+    }
+
+    public String code() {
+<span class="fc" id="L18">        return code;</span>
+    }
+
+    public String publicMessage() {
+<span class="pc bpc" id="L22" title="10 of 35 branches missed.">        return switch (code) {</span>
+<span class="fc" id="L23">            case &quot;SESSION_NOT_FOUND&quot; -&gt; &quot;Không tìm thấy phiên nấu ăn.&quot;;</span>
+<span class="fc" id="L24">            case &quot;SESSION_EXPIRED&quot; -&gt; &quot;Phiên đã hết hạn. Hãy tạo phiên mới.&quot;;</span>
+            case &quot;SESSION_VERSION_CONFLICT&quot; -&gt;
+<span class="fc" id="L26">                    &quot;Phiên đã thay đổi. Hãy đọc lại trạng thái mới nhất.&quot;;</span>
+<span class="fc" id="L27">            case &quot;OPERATION_CONFLICT&quot; -&gt; &quot;Mã thao tác đã được dùng cho yêu cầu khác.&quot;;</span>
+            case &quot;RECIPE_VERSION_MISMATCH&quot; -&gt;
+<span class="nc" id="L29">                    &quot;Phiên bản công thức không phù hợp. Hãy tải lại công thức.&quot;;</span>
+<span class="nc" id="L30">            case &quot;SESSION_FINISHED&quot; -&gt; &quot;Phiên nấu ăn đã kết thúc.&quot;;</span>
+<span class="nc" id="L31">            case &quot;INVALID_SESSION_ACTION&quot; -&gt; &quot;Thao tác không phù hợp với trạng thái phiên.&quot;;</span>
+<span class="nc" id="L32">            case &quot;SESSION_HISTORY_LIMIT&quot; -&gt; &quot;Phiên đã đạt giới hạn thao tác. Hãy tạo phiên mới.&quot;;</span>
+            case &quot;SESSION_MESSAGE_LIMIT&quot; -&gt;
+<span class="nc" id="L34">                    &quot;Phiên đã đạt giới hạn hỏi đáp. Bạn vẫn có thể điều khiển bước nấu.&quot;;</span>
+            case &quot;ASSISTANT_REQUEST_IN_PROGRESS&quot; -&gt;
+<span class="fc" id="L36">                    &quot;Trợ lý đang trả lời. Hãy đợi rồi đọc lại phiên.&quot;;</span>
+            case &quot;ASSISTANT_OUTCOME_UNKNOWN&quot; -&gt;
+<span class="fc" id="L38">                    &quot;Chưa xác định được kết quả hỏi đáp. Hãy đọc lại phiên trước khi thử lại.&quot;;</span>
+            case &quot;ASSISTANT_PROVIDER_UNAVAILABLE&quot; -&gt;
+<span class="fc" id="L40">                    &quot;Trợ lý chưa trả lời được. Vui lòng thử lại sau.&quot;;</span>
+            case &quot;ASSISTANT_PROVIDER_TIMEOUT&quot; -&gt;
+<span class="fc" id="L42">                    &quot;Trợ lý phản hồi quá lâu. Hãy đọc lại phiên trước khi thử lại.&quot;;</span>
+            case &quot;ASSISTANT_PROVIDER_AUTH_FAILED&quot; -&gt;
+<span class="fc" id="L44">                    &quot;Cấu hình xác thực trợ lý chưa hợp lệ. Bạn vẫn có thể điều khiển bước nấu.&quot;;</span>
+            case &quot;ASSISTANT_MODEL_INVALID&quot; -&gt;
+<span class="fc" id="L46">                    &quot;Model không hợp lệ hoặc không được nhà cung cấp hỗ trợ.&quot;;</span>
+<span class="nc" id="L47">            case &quot;ASSISTANT_PROVIDER_UNSUPPORTED&quot; -&gt; &quot;Nhà cung cấp trợ lý này chưa được hỗ trợ.&quot;;</span>
+<span class="fc" id="L48">            case &quot;ASSISTANT_RATE_LIMITED&quot; -&gt; &quot;Trợ lý đang giới hạn lượt hỏi. Vui lòng thử lại sau.&quot;;</span>
+            case &quot;ASSISTANT_BUDGET_EXCEEDED&quot; -&gt;
+<span class="fc" id="L50">                    &quot;Trợ lý đã hết ngân sách. Bạn vẫn có thể điều khiển bước nấu.&quot;;</span>
+            case &quot;ASSISTANT_CONTEXT_TOO_LARGE&quot; -&gt;
+<span class="nc" id="L52">                    &quot;Ngữ cảnh hỏi đáp quá dài. Hãy rút ngắn câu hỏi hoặc chọn công thức khác.&quot;;</span>
+            case &quot;ASSISTANT_STORAGE_UNAVAILABLE&quot; -&gt;
+<span class="nc" id="L54">                    &quot;Kho lưu phiên chưa sẵn sàng. Vui lòng thử lại sau.&quot;;</span>
+            case &quot;ASSISTANT_NOT_CONFIGURED&quot; -&gt;
+<span class="nc" id="L56">                    &quot;Hỏi đáp chưa được cấu hình. Bạn vẫn có thể điều khiển bước nấu.&quot;;</span>
+<span class="fc" id="L57">            case &quot;INVALID_IMAGE&quot; -&gt; &quot;Không đọc được ảnh. Vui lòng chọn ảnh JPG hoặc PNG hợp lệ.&quot;;</span>
+            case &quot;IMAGE_BLURRY&quot; -&gt;
+<span class="fc" id="L59">                    &quot;Ảnh bị mờ, không đủ rõ nét để nhận diện món ăn. Vui lòng chụp hoặc chọn ảnh rõ&quot;</span>
+                            + &quot; nét hơn.&quot;;
+            case &quot;LOW_CONFIDENCE_PREDICTION&quot; -&gt;
+<span class="fc" id="L62">                    &quot;Chưa xác định được món từ ảnh này. Hãy chọn ảnh khác hoặc chọn món theo tên.&quot;;</span>
+            case &quot;OTHER_FOOD&quot; -&gt;
+<span class="fc" id="L64">                    &quot;Món trong ảnh nằm ngoài danh mục CookLens. Bạn có thể chọn món theo tên.&quot;;</span>
+            case &quot;NON_FOOD&quot; -&gt;
+<span class="fc" id="L66">                    &quot;Ảnh này có vẻ không phải ảnh món ăn. Hãy thử ảnh khác hoặc chọn món theo tên.&quot;;</span>
+<span class="fc" id="L67">            case &quot;UPLOAD_TOO_LARGE&quot; -&gt; &quot;Yêu cầu vượt quá giới hạn dung lượng.&quot;;</span>
+<span class="fc" id="L68">            case &quot;UNSUPPORTED_MEDIA_TYPE&quot; -&gt; &quot;Định dạng yêu cầu không được hỗ trợ.&quot;;</span>
+<span class="fc" id="L69">            case &quot;INVALID_DISH&quot; -&gt; &quot;Món ăn không thuộc danh mục hỗ trợ.&quot;;</span>
+<span class="fc" id="L70">            case &quot;VALIDATION_ERROR&quot; -&gt; &quot;Dữ liệu yêu cầu không hợp lệ.&quot;;</span>
+<span class="fc" id="L71">            case &quot;RECIPE_NOT_FOUND&quot; -&gt; &quot;Không tìm thấy công thức.&quot;;</span>
+<span class="fc" id="L72">            case &quot;SERVICE_BUSY&quot; -&gt; &quot;Dịch vụ đang bận, vui lòng thử lại.&quot;;</span>
+<span class="fc" id="L73">            case &quot;DEPENDENCY_TIMEOUT&quot; -&gt; &quot;Dịch vụ phản hồi quá chậm, vui lòng thử lại.&quot;;</span>
+<span class="fc" id="L74">            case &quot;DEPENDENCY_NOT_READY&quot; -&gt; &quot;Dịch vụ chưa sẵn sàng, vui lòng thử lại.&quot;;</span>
+<span class="nc" id="L75">            default -&gt; &quot;Không xử lý được yêu cầu.&quot;;</span>
+        };
+    }
+
+    public static ApiFailure unavailable() {
+<span class="fc" id="L80">        return new ApiFailure(503, &quot;DEPENDENCY_NOT_READY&quot;);</span>
+    }
+
+    public static ApiFailure invalid() {
+<span class="fc" id="L84">        return new ApiFailure(422, &quot;VALIDATION_ERROR&quot;);</span>
+    }
+
+    public static ApiFailure timeout() {
+<span class="fc" id="L88">        return new ApiFailure(504, &quot;DEPENDENCY_TIMEOUT&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

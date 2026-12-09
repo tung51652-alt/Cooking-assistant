@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.controller</a> &gt; <span class="el_source">ApiController.java</span></div><h1>ApiController.java</h1><pre class="source lang-java linenums">package com.cooklens.controller;
+
+import com.cooklens.config.RequestGuard;
+import com.cooklens.config.RuntimeContract;
+import com.cooklens.dto.ApiModels.*;
+import com.cooklens.service.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.*;
+import io.swagger.v3.oas.annotations.responses.*;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping(value = &quot;/api&quot;, produces = &quot;application/json&quot;)
+@ApiResponses({
+    @ApiResponse(
+            responseCode = &quot;400&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+            responseCode = &quot;404&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+            responseCode = &quot;413&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+            responseCode = &quot;415&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+            responseCode = &quot;422&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+            responseCode = &quot;500&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+            responseCode = &quot;503&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+    @ApiResponse(
+            responseCode = &quot;504&quot;,
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+})
+public class ApiController {
+    private final GatewayService service;
+    private final ImageUpload upload;
+    private final DependencyHealth health;
+    private final RuntimeContract contract;
+
+    public ApiController(
+            GatewayService service,
+            ImageUpload upload,
+            DependencyHealth health,
+<span class="nc" id="L52">            RuntimeContract contract) {</span>
+<span class="nc" id="L53">        this.service = service;</span>
+<span class="nc" id="L54">        this.upload = upload;</span>
+<span class="nc" id="L55">        this.health = health;</span>
+<span class="nc" id="L56">        this.contract = contract;</span>
+<span class="nc" id="L57">    }</span>
+
+    @PostMapping(value = &quot;/vision/predict&quot;, produces = &quot;application/json&quot;)
+    @Operation(
+            operationId = &quot;predict&quot;,
+            summary = &quot;Nhận diện ba món có khả năng cao nhất&quot;,
+            requestBody =
+                    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                            required = true,
+                            content =
+                                    @Content(
+                                            mediaType = &quot;multipart/form-data&quot;,
+                                            schema = @Schema(implementation = ImageRequest.class))))
+    @ApiResponse(
+            responseCode = &quot;200&quot;,
+            description = &quot;OK&quot;,
+            content =
+                    @Content(
+                            mediaType = &quot;application/json&quot;,
+                            schema = @Schema(implementation = PredictionResponse.class)))
+    public PredictionResponse predict(HttpServletRequest request) {
+<span class="nc" id="L78">        var image = upload.read(request);</span>
+<span class="nc" id="L79">        return service.predict(image.bytes(), image.mime(), RequestGuard.id(request));</span>
+    }
+
+    @GetMapping(&quot;/dishes&quot;)
+    @Operation(operationId = &quot;dishes&quot;, summary = &quot;Danh mục 30 món&quot;)
+    @ApiResponse(
+            responseCode = &quot;200&quot;,
+            description = &quot;OK&quot;,
+            content =
+                    @Content(
+                            mediaType = &quot;application/json&quot;,
+                            schema = @Schema(implementation = DishesResponse.class)))
+    public DishesResponse dishes(HttpServletRequest request) {
+<span class="nc" id="L92">        return service.dishes(RequestGuard.id(request));</span>
+    }
+
+    @PostMapping(
+            value = &quot;/recipes/search&quot;,
+            consumes = &quot;application/json&quot;,
+            produces = &quot;application/json&quot;)
+    @Operation(
+            operationId = &quot;searchRecipes&quot;,
+            summary = &quot;Tìm công thức trong món đã xác nhận&quot;,
+            requestBody =
+                    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                            required = true,
+                            content =
+                                    @Content(
+                                            mediaType = &quot;application/json&quot;,
+                                            schema =
+                                                    @Schema(implementation = SearchRequest.class))))
+    @ApiResponse(
+            responseCode = &quot;200&quot;,
+            description = &quot;OK&quot;,
+            content =
+                    @Content(
+                            mediaType = &quot;application/json&quot;,
+                            schema = @Schema(implementation = SearchResponse.class)))
+    public SearchResponse search(@RequestBody byte[] body, HttpServletRequest request) {
+<span class="nc" id="L118">        return service.search(service.parseSearch(body), RequestGuard.id(request));</span>
+    }
+
+    @GetMapping(&quot;/recipes/{id}&quot;)
+    @Operation(operationId = &quot;recipeDetail&quot;, summary = &quot;Chi tiết công thức và nguồn&quot;)
+    @ApiResponse(
+            responseCode = &quot;200&quot;,
+            description = &quot;OK&quot;,
+            content =
+                    @Content(
+                            mediaType = &quot;application/json&quot;,
+                            schema = @Schema(implementation = DetailResponse.class)))
+    public DetailResponse detail(@PathVariable String id, HttpServletRequest request) {
+<span class="nc" id="L131">        return service.detail(id, RequestGuard.id(request));</span>
+    }
+
+    @GetMapping(&quot;/health&quot;)
+    @Operation(operationId = &quot;health&quot;, summary = &quot;Readiness tổng hợp đúng phiên bản&quot;)
+    @ApiResponse(
+            responseCode = &quot;503&quot;,
+            content = @Content(schema = @Schema(implementation = HealthResponse.class)))
+    @ApiResponse(
+            responseCode = &quot;200&quot;,
+            description = &quot;OK&quot;,
+            content =
+                    @Content(
+                            mediaType = &quot;application/json&quot;,
+                            schema = @Schema(implementation = HealthResponse.class)))
+    public ResponseEntity&lt;HealthResponse&gt; health(HttpServletRequest request) {
+<span class="nc" id="L147">        var state = health.snapshot(RequestGuard.id(request));</span>
+<span class="nc bnc" id="L148" title="All 2 branches missed.">        return ResponseEntity.status(state.status().equals(&quot;ready&quot;) ? 200 : 503)</span>
+<span class="nc" id="L149">                .body(</span>
+                        new HealthResponse(
+                                contract.apiVersion,
+<span class="nc" id="L152">                                RequestGuard.id(request),</span>
+<span class="nc" id="L153">                                state.status(),</span>
+<span class="nc" id="L154">                                state.dependencies()));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

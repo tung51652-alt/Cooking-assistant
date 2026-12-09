@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OpenAiChatProvider.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.client</a> &gt; <span class="el_source">OpenAiChatProvider.java</span></div><h1>OpenAiChatProvider.java</h1><pre class="source lang-java linenums">package com.cooklens.client;
+
+import com.cooklens.config.LlmSettings;
+import com.cooklens.config.LlmSettings.Connection;
+import com.cooklens.config.OutboundEndpointGuard;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.*;
+import java.net.ConnectException;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+@Component
+public final class OpenAiChatProvider implements ChatProvider {
+    private static final long ATTEMPT_TIMEOUT_MS = 4_000;
+    private static final long RETRY_BACKOFF_MS = 300;
+    private static final long MIN_RETRY_WINDOW_MS = 500;
+<span class="fc" id="L22">    private static final Set&lt;String&gt; ALLOWED_FINISH_REASONS = Set.of(&quot;stop&quot;, &quot;length&quot;);</span>
+    private final LlmSettings settings;
+    private final ObjectMapper mapper;
+    private final ByokTransport byokTransport;
+<span class="fc" id="L26">    private final HttpClient http =</span>
+<span class="fc" id="L27">            HttpClient.newBuilder()</span>
+<span class="fc" id="L28">                    .connectTimeout(Duration.ofSeconds(2))</span>
+<span class="fc" id="L29">                    .followRedirects(HttpClient.Redirect.NEVER)</span>
+<span class="fc" id="L30">                    .build();</span>
+
+    public OpenAiChatProvider(LlmSettings settings, ObjectMapper mapper) {
+<span class="fc" id="L33">        this(settings, mapper, new PinnedHttpsTransport(new OutboundEndpointGuard()));</span>
+<span class="fc" id="L34">    }</span>
+
+    @Autowired
+    public OpenAiChatProvider(
+<span class="fc" id="L38">            LlmSettings settings, ObjectMapper mapper, ByokTransport byokTransport) {</span>
+<span class="fc" id="L39">        this.settings = settings;</span>
+<span class="fc" id="L40">        this.byokTransport = byokTransport;</span>
+<span class="fc" id="L41">        this.mapper =</span>
+<span class="fc" id="L42">                mapper.copy()</span>
+<span class="fc" id="L43">                        .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)</span>
+<span class="fc" id="L44">                        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);</span>
+<span class="fc" id="L45">    }</span>
+
+    @Override
+    public void requireConfigured() {
+<span class="fc" id="L49">        settings.requireConfigured();</span>
+<span class="fc" id="L50">    }</span>
+
+    @Override
+    public void validate(Prompt prompt) {
+<span class="fc" id="L54">        payload(prompt, settings.requireConfigured());</span>
+<span class="fc" id="L55">    }</span>
+
+    @Override
+    public void validate(Prompt prompt, Connection config) {
+<span class="fc" id="L59">        payload(prompt, config);</span>
+<span class="fc" id="L60">    }</span>
+
+    private byte[] payload(Prompt prompt, Connection config) {
+<span class="fc" id="L63">        ChatPromptLimits.validate(prompt, config.maxInputTokens());</span>
+        byte[] payload;
+        try {
+<span class="fc" id="L66">            var body = mapper.createObjectNode();</span>
+<span class="fc" id="L67">            body.put(&quot;model&quot;, config.model());</span>
+<span class="fc" id="L68">            body.put(&quot;stream&quot;, false);</span>
+<span class="fc" id="L69">            body.put(&quot;max_tokens&quot;, config.maxOutputTokens());</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">            if (LlmSettings.NVIDIA_TRIAL_MODELS.contains(config.model()))</span>
+<span class="fc" id="L71">                body.put(&quot;temperature&quot;, 0.1);</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">            if (config.model().equals(LlmSettings.NVIDIA_MODEL)</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">                    || config.model().equals(LlmSettings.NVIDIA_BOLT_ALIAS)</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">                    || config.model().equals(LlmSettings.NVIDIA_BOLT_MODEL)</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">                    || config.model().equals(LlmSettings.NVIDIA_LIGHTNING_MODEL)) {</span>
+<span class="fc" id="L76">                body.putObject(&quot;chat_template_kwargs&quot;).put(&quot;enable_thinking&quot;, false);</span>
+            }
+<span class="fc bfc" id="L78" title="All 2 branches covered.">            if (config.model().equals(LlmSettings.NVIDIA_SUPER_MODEL))</span>
+<span class="fc" id="L79">                body.put(&quot;reasoning_effort&quot;, &quot;none&quot;);</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">            if (LlmSettings.GEMINI_MODELS.contains(config.model()))</span>
+<span class="fc" id="L81">                body.put(&quot;reasoning_effort&quot;, &quot;minimal&quot;);</span>
+<span class="fc" id="L82">            var messages = body.putArray(&quot;messages&quot;);</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">            for (var message : prompt.messages())</span>
+<span class="fc" id="L84">                messages.addObject()</span>
+<span class="fc" id="L85">                        .put(&quot;role&quot;, message.role().name())</span>
+<span class="fc" id="L86">                        .put(&quot;content&quot;, message.text());</span>
+<span class="fc" id="L87">            payload = mapper.writeValueAsBytes(body);</span>
+<span class="nc" id="L88">        } catch (java.io.IOException e) {</span>
+<span class="nc" id="L89">            throw unavailable(Usage.unknown());</span>
+<span class="fc" id="L90">        }</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        if (payload.length &gt; 65536) throw ChatPromptLimits.tooLarge();</span>
+<span class="fc" id="L92">        return payload;</span>
+    }
+
+    @Override
+    public Completion complete(Prompt prompt) {
+<span class="fc" id="L97">        return complete(prompt, settings.requireConfigured());</span>
+    }
+
+    @Override
+    public Completion complete(Prompt prompt, Connection config) {
+<span class="fc" id="L102">        byte[] payload = payload(prompt, config);</span>
+<span class="fc" id="L103">        long deadlineNanos = System.nanoTime() + config.timeout().toNanos();</span>
+<span class="fc" id="L104">        ByokTransport.Response received = null;</span>
+<span class="fc" id="L105">        boolean retriedAfterTimeout = false;</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        for (int attempt = 0; attempt &lt; 2; attempt++) {</span>
+<span class="fc" id="L107">            long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());</span>
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">            if (remainingMs &lt;= 0) throw timeout();</span>
+            try {
+<span class="fc" id="L110">                received = sendAttempt(config, payload, Math.min(remainingMs, ATTEMPT_TIMEOUT_MS));</span>
+<span class="fc" id="L111">            } catch (Failure failure) {</span>
+<span class="fc bfc" id="L112" title="All 4 branches covered.">                if (failure.code().equals(&quot;ASSISTANT_PROVIDER_TIMEOUT&quot;)</span>
+                        &amp;&amp; attempt == 0
+<span class="fc bfc" id="L114" title="All 2 branches covered.">                        &amp;&amp; pauseForRetry(deadlineNanos)) {</span>
+                    // The cancelled request may still be billed upstream. Keep the reservation
+                    // instead of settling this operation from only the second attempt's usage.
+<span class="fc" id="L117">                    retriedAfterTimeout = true;</span>
+<span class="fc" id="L118">                    continue;</span>
+                }
+<span class="fc" id="L120">                throw failure;</span>
+<span class="fc" id="L121">            } catch (ConnectException e) {</span>
+<span class="pc bpc" id="L122" title="1 of 4 branches missed.">                if (attempt == 0 &amp;&amp; pauseForRetry(deadlineNanos)) continue;</span>
+<span class="fc" id="L123">                throw unavailable(Usage.unknown());</span>
+<span class="fc" id="L124">            }</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">            if (received.statusCode() == 200) break;</span>
+<span class="fc" id="L126">            LoggerFactory.getLogger(OpenAiChatProvider.class)</span>
+<span class="fc" id="L127">                    .warn(&quot;Assistant provider HTTP status {}&quot;, received.statusCode());</span>
+            // All retries share the original deadline; never retry auth, quota or invalid replies.
+<span class="fc bfc" id="L129" title="All 6 branches covered.">            if ((received.statusCode() == 502 || received.statusCode() == 503)</span>
+                    &amp;&amp; attempt == 0
+<span class="fc bfc" id="L131" title="All 2 branches covered.">                    &amp;&amp; pauseForRetry(deadlineNanos)) continue;</span>
+<span class="fc bfc" id="L132" title="All 5 branches covered.">            switch (received.statusCode()) {</span>
+                case 401, 403 -&gt;
+<span class="fc" id="L134">                        throw new Failure(503, &quot;ASSISTANT_PROVIDER_AUTH_FAILED&quot;, Usage.unknown());</span>
+                case 400, 404 -&gt; {
+<span class="fc bfc" id="L136" title="All 2 branches covered.">                    if (config.byok())</span>
+<span class="fc" id="L137">                        throw new Failure(422, &quot;ASSISTANT_MODEL_INVALID&quot;, Usage.unknown());</span>
+<span class="fc" id="L138">                    throw unavailable(Usage.unknown());</span>
+                }
+<span class="fc" id="L140">                case 429 -&gt; throw new Failure(429, &quot;ASSISTANT_RATE_LIMITED&quot;, Usage.unknown());</span>
+<span class="fc" id="L141">                case 402 -&gt; throw new Failure(503, &quot;ASSISTANT_BUDGET_EXCEEDED&quot;, Usage.unknown());</span>
+<span class="fc" id="L142">                default -&gt; throw unavailable(Usage.unknown());</span>
+            }
+        }
+<span class="fc" id="L145">        Usage usage = Usage.unknown();</span>
+        try {
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            if (!received.contentType().split(&quot;;&quot;)[0].trim().equalsIgnoreCase(&quot;application/json&quot;))</span>
+<span class="fc" id="L148">                throw unavailable(usage);</span>
+<span class="fc" id="L149">            JsonNode root = mapper.readTree(received.body());</span>
+<span class="pc bpc" id="L150" title="2 of 4 branches missed.">            if (root == null || !root.isObject()) throw unavailable(usage);</span>
+<span class="fc" id="L151">            ParsedUsage parsedUsage = usage(root.get(&quot;usage&quot;));</span>
+<span class="fc" id="L152">            usage = parsedUsage.usage();</span>
+<span class="fc" id="L153">            var choices = root.path(&quot;choices&quot;);</span>
+<span class="fc" id="L154">            String reportedModel = root.path(&quot;model&quot;).textValue();</span>
+<span class="fc" id="L155">            boolean modelMatches = modelMatches(config, reportedModel);</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">            if (!modelMatches)</span>
+<span class="fc" id="L157">                LoggerFactory.getLogger(OpenAiChatProvider.class)</span>
+<span class="fc" id="L158">                        .warn(&quot;Assistant provider response model mismatch&quot;);</span>
+<span class="pc bpc" id="L159" title="1 of 4 branches missed.">            if (!root.path(&quot;model&quot;).isTextual()</span>
+                    || !modelMatches
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">                    || !choices.isArray()</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">                    || choices.size() != 1) throw unavailable(usage);</span>
+<span class="fc" id="L163">            var choice = choices.get(0);</span>
+<span class="fc" id="L164">            var message = choice.path(&quot;message&quot;);</span>
+<span class="fc" id="L165">            var content = message.path(&quot;content&quot;);</span>
+<span class="fc" id="L166">            String finishReason = choice.path(&quot;finish_reason&quot;).asText(&quot;&quot;);</span>
+<span class="fc" id="L167">            long outputLimit = config.maxOutputTokens();</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">            if (parsedUsage.reasoningIncludedInCompletion()</span>
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">                    &amp;&amp; parsedUsage.reasoningTokens() != null)</span>
+                outputLimit =
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">                        outputLimit &gt; Long.MAX_VALUE - parsedUsage.reasoningTokens()</span>
+<span class="nc" id="L172">                                ? Long.MAX_VALUE</span>
+<span class="fc" id="L173">                                : outputLimit + parsedUsage.reasoningTokens();</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">            if (!choice.path(&quot;index&quot;).isIntegralNumber()</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">                    || !choice.path(&quot;index&quot;).canConvertToLong()</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                    || choice.path(&quot;index&quot;).longValue() != 0</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">                    || !ALLOWED_FINISH_REASONS.contains(finishReason)</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">                    || !message.path(&quot;role&quot;).asText().equals(&quot;assistant&quot;)</span>
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">                    || !content.isTextual()</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">                    || content.textValue().isBlank()</span>
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">                    || content.textValue().length() &gt; 16384</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">                    || (message.hasNonNull(&quot;tool_calls&quot;)</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">                            &amp;&amp; (!message.path(&quot;tool_calls&quot;).isArray()</span>
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">                                    || !message.path(&quot;tool_calls&quot;).isEmpty()))</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">                    || message.hasNonNull(&quot;function_call&quot;)</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">                    || message.hasNonNull(&quot;refusal&quot;)</span>
+<span class="fc bfc" id="L187" title="All 4 branches covered.">                    || (usage.outputTokens() != null &amp;&amp; usage.outputTokens() &gt; outputLimit))</span>
+<span class="fc" id="L188">                throw unavailable(usage);</span>
+<span class="fc" id="L189">            return new Completion(</span>
+<span class="fc" id="L190">                    content.textValue(),</span>
+                    &quot;openai&quot;,
+                    reportedModel,
+<span class="fc bfc" id="L193" title="All 2 branches covered.">                    retriedAfterTimeout ? Usage.unknown() : usage);</span>
+<span class="fc" id="L194">        } catch (Failure failure) {</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            if (retriedAfterTimeout) throw unavailable(Usage.unknown());</span>
+<span class="fc" id="L196">            throw failure;</span>
+<span class="fc" id="L197">        } catch (java.io.IOException | IllegalArgumentException e) {</span>
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">            throw unavailable(retriedAfterTimeout ? Usage.unknown() : usage);</span>
+        }
+    }
+
+    private boolean modelMatches(Connection config, String reportedModel) {
+<span class="pc bpc" id="L203" title="2 of 4 branches missed.">        if (reportedModel == null || reportedModel.isBlank()) return false;</span>
+<span class="fc" id="L204">        String requested = config.model();</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        if (requested.equals(reportedModel)</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">                || (requested.equals(LlmSettings.NVIDIA_BOLT_ALIAS)</span>
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">                        &amp;&amp; LlmSettings.NVIDIA_BOLT_MODEL.equals(reportedModel))</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">                || (requested.equals(LlmSettings.NVIDIA_SUPER_MODEL)</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">                        &amp;&amp; LlmSettings.NVIDIA_SUPER_REPORTED_MODEL.equals(reportedModel))) {</span>
+<span class="fc" id="L210">            return true;</span>
+        }
+<span class="fc bfc" id="L212" title="All 2 branches covered.">        if (!config.byok()) return false;</span>
+<span class="fc" id="L213">        String req = stripModelsPrefix(requested);</span>
+<span class="fc" id="L214">        String rep = stripModelsPrefix(reportedModel);</span>
+<span class="pc bpc" id="L215" title="1 of 2 branches missed.">        return rep.equals(req)</span>
+<span class="fc bfc" id="L216" title="All 2 branches covered.">                || rep.startsWith(req + &quot;-&quot;)</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">                || rep.startsWith(req + &quot;:&quot;)</span>
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">                || rep.startsWith(req + &quot;@&quot;);</span>
+    }
+
+    private static String stripModelsPrefix(String model) {
+<span class="fc bfc" id="L222" title="All 2 branches covered.">        return model.startsWith(&quot;models/&quot;) ? model.substring(&quot;models/&quot;.length()) : model;</span>
+    }
+
+    private ByokTransport.Response sendAttempt(Connection config, byte[] payload, long remainingMs)
+            throws ConnectException {
+<span class="fc bfc" id="L227" title="All 2 branches covered.">        if (config.byok()) {</span>
+<span class="fc" id="L228">            return byokTransport.send(config, payload, remainingMs);</span>
+        }
+<span class="fc" id="L230">        var request =</span>
+<span class="fc" id="L231">                HttpRequest.newBuilder(config.endpoint())</span>
+<span class="fc" id="L232">                        .timeout(Duration.ofMillis(Math.max(1, remainingMs)))</span>
+<span class="fc" id="L233">                        .header(&quot;Authorization&quot;, &quot;Bearer &quot; + config.key())</span>
+<span class="fc" id="L234">                        .header(&quot;Content-Type&quot;, &quot;application/json&quot;)</span>
+<span class="fc" id="L235">                        .header(&quot;Accept&quot;, &quot;application/json&quot;)</span>
+<span class="fc" id="L236">                        .POST(HttpRequest.BodyPublishers.ofByteArray(payload))</span>
+<span class="fc" id="L237">                        .build();</span>
+<span class="fc" id="L238">        var response = http.sendAsync(request, info -&gt; new UpstreamTransport.LimitedBody());</span>
+        try {
+<span class="fc" id="L240">            var httpResponse = response.get(remainingMs, TimeUnit.MILLISECONDS);</span>
+<span class="fc" id="L241">            return new ByokTransport.Response(</span>
+<span class="fc" id="L242">                    httpResponse.statusCode(),</span>
+<span class="fc" id="L243">                    httpResponse.headers().firstValue(&quot;content-type&quot;).orElse(&quot;&quot;),</span>
+<span class="fc" id="L244">                    httpResponse.body());</span>
+<span class="fc" id="L245">        } catch (TimeoutException e) {</span>
+<span class="fc" id="L246">            response.cancel(true);</span>
+<span class="fc" id="L247">            throw timeout();</span>
+<span class="nc" id="L248">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L249">            response.cancel(true);</span>
+<span class="nc" id="L250">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L251">            throw unavailable(Usage.unknown());</span>
+<span class="fc" id="L252">        } catch (ExecutionException e) {</span>
+<span class="fc" id="L253">            response.cancel(true);</span>
+<span class="fc" id="L254">            Throwable cause = e.getCause();</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">            while (cause instanceof CompletionException) cause = cause.getCause();</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">            if (cause instanceof HttpConnectTimeoutException) throw unavailable(Usage.unknown());</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">            if (cause instanceof HttpTimeoutException) throw timeout();</span>
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">            if (cause instanceof ConnectException connect) throw connect;</span>
+<span class="fc" id="L259">            throw unavailable(Usage.unknown());</span>
+        }
+    }
+
+    private boolean pauseForRetry(long deadlineNanos) {
+<span class="fc" id="L264">        long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime());</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        if (remainingMs &lt;= RETRY_BACKOFF_MS + MIN_RETRY_WINDOW_MS) return false;</span>
+        try {
+<span class="fc" id="L267">            Thread.sleep(RETRY_BACKOFF_MS);</span>
+<span class="fc" id="L268">            return true;</span>
+<span class="nc" id="L269">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L270">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L271">            throw unavailable(Usage.unknown());</span>
+        }
+    }
+
+<span class="fc" id="L275">    private record ParsedUsage(</span>
+            Usage usage, Long reasoningTokens, boolean reasoningIncludedInCompletion) {}
+
+    private ParsedUsage usage(JsonNode value) {
+<span class="pc bpc" id="L279" title="1 of 4 branches missed.">        if (value == null || value.isNull()) return new ParsedUsage(Usage.unknown(), null, false);</span>
+<span class="fc bfc" id="L280" title="All 2 branches covered.">        if (!value.isObject()) throw unavailable(Usage.unknown());</span>
+<span class="fc" id="L281">        Long input = null, output = null;</span>
+        try {
+<span class="fc" id="L283">            input = tokenCount(value.get(&quot;prompt_tokens&quot;));</span>
+<span class="fc" id="L284">            output = tokenCount(value.get(&quot;completion_tokens&quot;));</span>
+<span class="fc" id="L285">            Long total = tokenCount(value.get(&quot;total_tokens&quot;));</span>
+<span class="fc" id="L286">            Long reasoning = null;</span>
+<span class="fc" id="L287">            JsonNode details = value.get(&quot;completion_tokens_details&quot;);</span>
+<span class="pc bpc" id="L288" title="1 of 4 branches missed.">            if (details != null &amp;&amp; !details.isNull()) {</span>
+<span class="fc bfc" id="L289" title="All 2 branches covered.">                if (!details.isObject()) throw unavailable(new Usage(input, output));</span>
+<span class="fc" id="L290">                reasoning = tokenCount(details.get(&quot;reasoning_tokens&quot;));</span>
+            }
+<span class="pc bpc" id="L292" title="2 of 6 branches missed.">            if (input != null</span>
+                    &amp;&amp; output != null
+                    &amp;&amp; total != null
+<span class="pc bpc" id="L295" title="1 of 4 branches missed.">                    &amp;&amp; (input &gt; Long.MAX_VALUE - output || input + output &gt; total))</span>
+<span class="fc" id="L296">                throw unavailable(new Usage(input, output));</span>
+<span class="pc bpc" id="L297" title="3 of 8 branches missed.">            boolean reasoningIncluded =</span>
+                    reasoning != null
+                            &amp;&amp; input != null
+                            &amp;&amp; output != null
+                            &amp;&amp; total != null
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">                            &amp;&amp; input &lt;= Long.MAX_VALUE - output</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">                            &amp;&amp; input + output == total;</span>
+<span class="fc" id="L304">            return new ParsedUsage(new Usage(input, output), reasoning, reasoningIncluded);</span>
+<span class="fc" id="L305">        } catch (Failure failure) {</span>
+<span class="fc" id="L306">            throw unavailable(new Usage(input, output));</span>
+        }
+    }
+
+    private Long tokenCount(JsonNode value) {
+<span class="pc bpc" id="L311" title="1 of 4 branches missed.">        if (value == null || value.isNull()) return null;</span>
+<span class="fc bfc" id="L312" title="All 6 branches covered.">        if (!value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() &lt; 0)</span>
+<span class="fc" id="L313">            throw unavailable(Usage.unknown());</span>
+<span class="fc" id="L314">        return value.longValue();</span>
+    }
+
+    private Failure unavailable(Usage usage) {
+<span class="fc" id="L318">        return new Failure(503, &quot;ASSISTANT_PROVIDER_UNAVAILABLE&quot;, usage);</span>
+    }
+
+    private Failure timeout() {
+<span class="fc" id="L322">        return new Failure(504, &quot;ASSISTANT_PROVIDER_TIMEOUT&quot;, Usage.unknown());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

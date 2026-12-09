@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DependencyHealth.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">DependencyHealth.java</span></div><h1>DependencyHealth.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import com.cooklens.client.*;
+import com.cooklens.config.RuntimeContract;
+import com.cooklens.dto.ApiModels.*;
+import java.util.Map;
+import java.util.concurrent.*;
+import org.springframework.boot.actuate.health.*;
+import org.springframework.stereotype.Component;
+
+@Component(&quot;dependencies&quot;)
+public class DependencyHealth implements HealthIndicator {
+    private final RuntimeContract contract;
+    private final VisionClient vision;
+    private final RecipesClient recipes;
+    private Snapshot cached;
+    private long expires;
+
+<span class="nc" id="L19">    public record Snapshot(String status, Map&lt;String, DependencyState&gt; dependencies) {}</span>
+
+<span class="nc" id="L21">    public DependencyHealth(RuntimeContract contract, VisionClient vision, RecipesClient recipes) {</span>
+<span class="nc" id="L22">        this.contract = contract;</span>
+<span class="nc" id="L23">        this.vision = vision;</span>
+<span class="nc" id="L24">        this.recipes = recipes;</span>
+<span class="nc" id="L25">    }</span>
+
+    // A single refresh serves concurrent callers; only dependency state is cached, never request
+    // IDs.
+    public synchronized Snapshot snapshot(String id) {
+<span class="nc bnc" id="L30" title="All 4 branches missed.">        if (cached != null &amp;&amp; System.nanoTime() &lt; expires) return cached;</span>
+<span class="nc" id="L31">        var v = vision.health(id);</span>
+<span class="nc" id="L32">        var r = recipes.health(id);</span>
+        try {
+<span class="nc" id="L34">            CompletableFuture.allOf(v, r).get(1600, TimeUnit.MILLISECONDS);</span>
+<span class="nc" id="L35">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L36">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L37">        } catch (ExecutionException | TimeoutException e) {</span>
+            /* Return sanitized readiness below. */
+<span class="nc" id="L39">        }</span>
+<span class="nc" id="L40">        DependencyState vs = state(v, true), rs = state(r, false);</span>
+<span class="nc" id="L41">        v.cancel(true);</span>
+<span class="nc" id="L42">        r.cancel(true);</span>
+<span class="nc" id="L43">        cached =</span>
+                new Snapshot(
+<span class="nc bnc" id="L45" title="All 4 branches missed.">                        vs.status().equals(&quot;ready&quot;) &amp;&amp; rs.status().equals(&quot;ready&quot;)</span>
+<span class="nc" id="L46">                                ? &quot;ready&quot;</span>
+<span class="nc" id="L47">                                : &quot;not_ready&quot;,</span>
+<span class="nc" id="L48">                        Map.of(&quot;vision&quot;, vs, &quot;recipes&quot;, rs));</span>
+<span class="nc" id="L49">        expires = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);</span>
+<span class="nc" id="L50">        return cached;</span>
+    }
+
+    private DependencyState state(CompletableFuture&lt;DependencyState&gt; result, boolean isVision) {
+<span class="nc" id="L54">        DependencyState value = null;</span>
+<span class="nc bnc" id="L55" title="All 6 branches missed.">        if (result.isDone() &amp;&amp; !result.isCompletedExceptionally() &amp;&amp; !result.isCancelled())</span>
+<span class="nc" id="L56">            value = result.getNow(null);</span>
+<span class="nc bnc" id="L57" title="All 2 branches missed.">        if (value != null</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">                &amp;&amp; &quot;ready&quot;.equals(value.status())</span>
+<span class="nc bnc" id="L59" title="All 4 branches missed.">                &amp;&amp; contract.taxonomyVersion.equals(value.taxonomyVersion())</span>
+                &amp;&amp; (isVision
+<span class="nc bnc" id="L61" title="All 2 branches missed.">                        ? contract.supportsVisionModel(value.modelVersion())</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                        : contract.corpusVersion.equals(value.corpusVersion())</span>
+<span class="nc bnc" id="L63" title="All 2 branches missed.">                                &amp;&amp; contract.embeddingVersion.equals(value.embeddingVersion())))</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">            return isVision</span>
+<span class="nc" id="L65">                    ? new DependencyState(</span>
+                            &quot;ready&quot;,
+                            null,
+<span class="nc" id="L68">                            value.modelVersion(),</span>
+<span class="nc" id="L69">                            value.taxonomyVersion(),</span>
+                            null,
+                            null)
+<span class="nc" id="L72">                    : new DependencyState(</span>
+                            &quot;ready&quot;,
+                            null,
+                            null,
+<span class="nc" id="L76">                            value.taxonomyVersion(),</span>
+<span class="nc" id="L77">                            value.corpusVersion(),</span>
+<span class="nc" id="L78">                            value.embeddingVersion());</span>
+<span class="nc" id="L79">        return new DependencyState(&quot;not_ready&quot;, &quot;DEPENDENCY_NOT_READY&quot;, null, null, null, null);</span>
+    }
+
+    @Override
+    public Health health() {
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        return snapshot(java.util.UUID.randomUUID().toString()).status().equals(&quot;ready&quot;)</span>
+<span class="nc" id="L85">                ? Health.up().build()</span>
+<span class="nc" id="L86">                : Health.down().build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

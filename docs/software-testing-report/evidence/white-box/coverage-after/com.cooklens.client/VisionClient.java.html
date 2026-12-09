@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VisionClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.client</a> &gt; <span class="el_source">VisionClient.java</span></div><h1>VisionClient.java</h1><pre class="source lang-java linenums">package com.cooklens.client;
+
+import com.cooklens.dto.ApiModels.*;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+public class VisionClient {
+<span class="nc" id="L17">    private static final Map&lt;String, Integer&gt; VISION_ERRORS =</span>
+<span class="nc" id="L18">            Map.of(</span>
+<span class="nc" id="L19">                    &quot;IMAGE_BLURRY&quot;, 422,</span>
+<span class="nc" id="L20">                    &quot;LOW_CONFIDENCE_PREDICTION&quot;, 422,</span>
+<span class="nc" id="L21">                    &quot;OTHER_FOOD&quot;, 422,</span>
+<span class="nc" id="L22">                    &quot;NON_FOOD&quot;, 422);</span>
+    private final UpstreamTransport transport;
+    private final URI predict, health;
+
+<span class="nc" id="L26">    public VisionClient(UpstreamTransport transport, @Value(&quot;${cooklens.vision-url}&quot;) String base) {</span>
+<span class="nc" id="L27">        this.transport = transport;</span>
+<span class="nc" id="L28">        predict = transport.endpoint(base, &quot;/predict&quot;);</span>
+<span class="nc" id="L29">        health = transport.endpoint(base, &quot;/health/ready&quot;);</span>
+<span class="nc" id="L30">    }</span>
+
+    public VisionResult predict(byte[] image, String mime, String requestId) {
+<span class="nc" id="L33">        String boundary = &quot;CookLens&quot; + UUID.randomUUID();</span>
+<span class="nc" id="L34">        byte[] head =</span>
+                (&quot;--&quot;
+                                + boundary
+                                + &quot;\r\n&quot;
+                                + &quot;Content-Disposition: form-data; name=\&quot;file\&quot;;&quot;
+                                + &quot; filename=\&quot;upload\&quot;\r\n&quot;
+                                + &quot;Content-Type: &quot;
+                                + mime
+                                + &quot;\r\n\r\n&quot;)
+<span class="nc" id="L43">                        .getBytes(StandardCharsets.US_ASCII);</span>
+<span class="nc" id="L44">        byte[] tail = (&quot;\r\n--&quot; + boundary + &quot;--\r\n&quot;).getBytes(StandardCharsets.US_ASCII);</span>
+<span class="nc" id="L45">        var request =</span>
+<span class="nc" id="L46">                HttpRequest.newBuilder(predict)</span>
+<span class="nc" id="L47">                        .header(&quot;X-Request-ID&quot;, requestId)</span>
+<span class="nc" id="L48">                        .header(&quot;Content-Type&quot;, &quot;multipart/form-data; boundary=&quot; + boundary)</span>
+<span class="nc" id="L49">                        .timeout(Duration.ofSeconds(15))</span>
+<span class="nc" id="L50">                        .POST(HttpRequest.BodyPublishers.ofByteArrays(List.of(head, image, tail)))</span>
+<span class="nc" id="L51">                        .build();</span>
+<span class="nc" id="L52">        return transport.call(request, VisionResult.class, Duration.ofSeconds(15), VISION_ERRORS);</span>
+    }
+
+    public CompletableFuture&lt;DependencyState&gt; health(String requestId) {
+<span class="nc" id="L56">        return transport.async(</span>
+<span class="nc" id="L57">                HttpRequest.newBuilder(health)</span>
+<span class="nc" id="L58">                        .header(&quot;X-Request-ID&quot;, requestId)</span>
+<span class="nc" id="L59">                        .timeout(Duration.ofMillis(1400))</span>
+<span class="nc" id="L60">                        .GET()</span>
+<span class="nc" id="L61">                        .build(),</span>
+                DependencyState.class);
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

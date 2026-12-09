@@ -1,0 +1,689 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PinnedHttpsTransport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.client</a> &gt; <span class="el_source">PinnedHttpsTransport.java</span></div><h1>PinnedHttpsTransport.java</h1><pre class="source lang-java linenums">package com.cooklens.client;
+
+import com.cooklens.config.LlmSettings;
+import com.cooklens.config.OutboundEndpointGuard;
+import jakarta.annotation.PreDestroy;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.Socket;
+import java.net.SocketAddress;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.nio.channels.SocketChannel;
+import java.security.NoSuchAlgorithmException;
+import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.net.ssl.HandshakeCompletedListener;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+@Component
+public class PinnedHttpsTransport implements ByokTransport {
+    private static final int MAX_BODY_BYTES = 1024 * 1024;
+    private static final long CONNECT_TIMEOUT_MS = 2_000;
+
+    @FunctionalInterface
+    interface TcpConnector {
+        Socket connect(InetAddress pinnedAddress, int port, int timeoutMs) throws IOException;
+    }
+
+    private final OutboundEndpointGuard guard;
+    private final SSLSocketFactory baseSslSocketFactory;
+    private final TcpConnector tcpConnector;
+<span class="fc" id="L55">    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();</span>
+
+    @Autowired
+    public PinnedHttpsTransport(OutboundEndpointGuard guard) {
+<span class="fc" id="L59">        this(guard, defaultSslSocketFactory(), PinnedHttpsTransport::openTcpSocket);</span>
+<span class="fc" id="L60">    }</span>
+
+    PinnedHttpsTransport(
+            OutboundEndpointGuard guard,
+            SSLSocketFactory baseSslSocketFactory,
+<span class="fc" id="L65">            TcpConnector tcpConnector) {</span>
+<span class="fc" id="L66">        this.guard = guard;</span>
+<span class="fc" id="L67">        this.baseSslSocketFactory = baseSslSocketFactory;</span>
+<span class="fc" id="L68">        this.tcpConnector = tcpConnector;</span>
+<span class="fc" id="L69">    }</span>
+
+    @PreDestroy
+    public void shutdown() {
+<span class="fc" id="L73">        executor.shutdownNow();</span>
+<span class="fc" id="L74">    }</span>
+
+    private static SSLSocketFactory defaultSslSocketFactory() {
+        try {
+<span class="fc" id="L78">            return SSLContext.getDefault().getSocketFactory();</span>
+<span class="nc" id="L79">        } catch (NoSuchAlgorithmException e) {</span>
+<span class="nc" id="L80">            throw new IllegalStateException(&quot;Default SSLContext unavailable&quot;, e);</span>
+        }
+    }
+
+    private static Socket openTcpSocket(InetAddress pinnedAddress, int port, int timeoutMs)
+            throws IOException {
+<span class="nc" id="L86">        Socket socket = new Socket(Proxy.NO_PROXY);</span>
+        try {
+<span class="nc" id="L88">            socket.connect(new InetSocketAddress(pinnedAddress, port), timeoutMs);</span>
+<span class="nc" id="L89">            return socket;</span>
+<span class="nc" id="L90">        } catch (IOException e) {</span>
+            try {
+<span class="nc" id="L92">                socket.close();</span>
+<span class="nc" id="L93">            } catch (IOException ignored) {</span>
+                /* Best-effort close on failed connect. */
+<span class="nc" id="L95">            }</span>
+<span class="nc" id="L96">            throw e;</span>
+        }
+    }
+
+    @Override
+    public Response send(LlmSettings.Connection config, byte[] payload, long remainingMs)
+            throws ConnectException {
+<span class="fc" id="L103">        URI endpoint = config.endpoint();</span>
+<span class="pc bpc" id="L104" title="2 of 4 branches missed.">        if (endpoint == null || !&quot;https&quot;.equalsIgnoreCase(endpoint.getScheme())) {</span>
+<span class="nc" id="L105">            throw unavailable();</span>
+        }
+<span class="fc" id="L107">        String host = endpoint.getHost();</span>
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">        int port = endpoint.getPort() == -1 ? 443 : endpoint.getPort();</span>
+        // Resolve and validate all DNS records immediately before connecting so DNS rebinding
+        // cannot redirect to private IPs.
+<span class="fc" id="L111">        InetAddress pinnedAddress = guard.resolvePinnedPublicAddress(host);</span>
+<span class="fc" id="L112">        int connectTimeoutMs = (int) Math.max(1L, Math.min(CONNECT_TIMEOUT_MS, remainingMs));</span>
+<span class="fc" id="L113">        int readTimeoutMs = (int) Math.max(1L, Math.min(Integer.MAX_VALUE, remainingMs));</span>
+
+<span class="fc" id="L115">        AtomicReference&lt;HttpsURLConnection&gt; activeConnection = new AtomicReference&lt;&gt;();</span>
+<span class="fc" id="L116">        AtomicReference&lt;Socket&gt; activeSocket = new AtomicReference&lt;&gt;();</span>
+<span class="fc" id="L117">        AtomicBoolean requestSent = new AtomicBoolean(false);</span>
+
+<span class="fc" id="L119">        Future&lt;Response&gt; future =</span>
+<span class="fc" id="L120">                executor.submit(</span>
+                        () -&gt; {
+<span class="fc" id="L122">                            HttpsURLConnection connection =</span>
+                                    (HttpsURLConnection)
+<span class="fc" id="L124">                                            endpoint.toURL().openConnection(Proxy.NO_PROXY);</span>
+<span class="fc" id="L125">                            activeConnection.set(connection);</span>
+                            try {
+<span class="fc" id="L127">                                connection.setInstanceFollowRedirects(false);</span>
+<span class="fc" id="L128">                                connection.setUseCaches(false);</span>
+<span class="fc" id="L129">                                connection.setRequestMethod(&quot;POST&quot;);</span>
+<span class="fc" id="L130">                                connection.setDoOutput(true);</span>
+<span class="fc" id="L131">                                connection.setConnectTimeout(connectTimeoutMs);</span>
+<span class="fc" id="L132">                                connection.setReadTimeout(readTimeoutMs);</span>
+<span class="fc" id="L133">                                connection.setRequestProperty(</span>
+<span class="fc" id="L134">                                        &quot;Authorization&quot;, &quot;Bearer &quot; + config.key());</span>
+<span class="fc" id="L135">                                connection.setRequestProperty(&quot;Content-Type&quot;, &quot;application/json&quot;);</span>
+<span class="fc" id="L136">                                connection.setRequestProperty(&quot;Accept&quot;, &quot;application/json&quot;);</span>
+<span class="fc" id="L137">                                connection.setRequestProperty(&quot;Connection&quot;, &quot;close&quot;);</span>
+<span class="fc" id="L138">                                connection.setSSLSocketFactory(</span>
+                                        new PinnedSSLSocketFactory(
+                                                baseSslSocketFactory,
+                                                tcpConnector,
+                                                host,
+                                                port,
+                                                pinnedAddress,
+                                                connectTimeoutMs,
+                                                readTimeoutMs,
+                                                activeSocket));
+
+<span class="fc" id="L149">                                try (OutputStream out = connection.getOutputStream()) {</span>
+<span class="fc" id="L150">                                    out.write(payload);</span>
+<span class="fc" id="L151">                                    out.flush();</span>
+                                }
+<span class="fc" id="L153">                                requestSent.set(true);</span>
+
+<span class="fc" id="L155">                                int status = connection.getResponseCode();</span>
+<span class="fc" id="L156">                                String contentType = connection.getHeaderField(&quot;Content-Type&quot;);</span>
+                                InputStream stream =
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">                                        status &gt;= 400</span>
+<span class="nc" id="L159">                                                ? connection.getErrorStream()</span>
+<span class="fc" id="L160">                                                : connection.getInputStream();</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">                                byte[] body = stream == null ? new byte[0] : readLimited(stream);</span>
+<span class="fc" id="L162">                                return new Response(</span>
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">                                        status, contentType == null ? &quot;&quot; : contentType, body);</span>
+                            } finally {
+<span class="fc" id="L165">                                connection.disconnect();</span>
+<span class="fc" id="L166">                                closeQuietly(activeSocket.get());</span>
+                            }
+                        });
+
+        try {
+<span class="fc" id="L171">            return future.get(Math.max(1L, remainingMs), TimeUnit.MILLISECONDS);</span>
+<span class="nc" id="L172">        } catch (TimeoutException e) {</span>
+<span class="nc" id="L173">            future.cancel(true);</span>
+<span class="nc" id="L174">            disconnectQuietly(activeConnection.get());</span>
+<span class="nc" id="L175">            closeQuietly(activeSocket.get());</span>
+<span class="nc bnc" id="L176" title="All 2 branches missed.">            throw requestSent.get() ? timeout() : unavailable();</span>
+<span class="nc" id="L177">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L178">            future.cancel(true);</span>
+<span class="nc" id="L179">            disconnectQuietly(activeConnection.get());</span>
+<span class="nc" id="L180">            closeQuietly(activeSocket.get());</span>
+<span class="nc" id="L181">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L182">            throw unavailable();</span>
+<span class="fc" id="L183">        } catch (ExecutionException e) {</span>
+<span class="fc" id="L184">            future.cancel(true);</span>
+<span class="fc" id="L185">            disconnectQuietly(activeConnection.get());</span>
+<span class="fc" id="L186">            closeQuietly(activeSocket.get());</span>
+<span class="fc" id="L187">            Throwable cause = e.getCause();</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">            if (cause instanceof ChatProvider.Failure failure) throw failure;</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">            if (cause instanceof ConnectException connect) throw connect;</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">            if (cause instanceof SocketTimeoutException) {</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">                throw requestSent.get() ? timeout() : unavailable();</span>
+            }
+<span class="pc bpc" id="L193" title="3 of 4 branches missed.">            if (cause instanceof SSLException || cause instanceof IOException) {</span>
+<span class="fc" id="L194">                throw unavailable();</span>
+            }
+<span class="nc" id="L196">            throw unavailable();</span>
+        }
+    }
+
+    private static void closeQuietly(Socket socket) {
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        if (socket != null) {</span>
+            try {
+<span class="fc" id="L203">                socket.close();</span>
+<span class="nc" id="L204">            } catch (IOException ignored) {</span>
+                /* Best-effort close on cancellation/timeout. */
+<span class="fc" id="L206">            }</span>
+        }
+<span class="fc" id="L208">    }</span>
+
+    private static void disconnectQuietly(HttpsURLConnection connection) {
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">        if (connection != null) {</span>
+            try {
+<span class="fc" id="L213">                connection.disconnect();</span>
+<span class="nc" id="L214">            } catch (RuntimeException ignored) {</span>
+                /* Best-effort disconnect on cancellation/timeout. */
+<span class="fc" id="L216">            }</span>
+        }
+<span class="fc" id="L218">    }</span>
+
+    private static byte[] readLimited(InputStream stream) throws IOException {
+<span class="fc" id="L221">        try (InputStream in = stream) {</span>
+<span class="fc" id="L222">            ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L223">            byte[] buffer = new byte[8192];</span>
+            int read;
+<span class="fc bfc" id="L225" title="All 2 branches covered.">            while ((read = in.read(buffer)) != -1) {</span>
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">                if (out.size() + read &gt; MAX_BODY_BYTES) {</span>
+<span class="nc" id="L227">                    throw unavailable();</span>
+                }
+<span class="fc" id="L229">                out.write(buffer, 0, read);</span>
+            }
+<span class="fc" id="L231">            return out.toByteArray();</span>
+        }
+    }
+
+    private static ChatProvider.Failure unavailable() {
+<span class="fc" id="L236">        return new ChatProvider.Failure(</span>
+<span class="fc" id="L237">                503, &quot;ASSISTANT_PROVIDER_UNAVAILABLE&quot;, ChatProvider.Usage.unknown());</span>
+    }
+
+    private static ChatProvider.Failure timeout() {
+<span class="nc" id="L241">        return new ChatProvider.Failure(</span>
+<span class="nc" id="L242">                504, &quot;ASSISTANT_PROVIDER_TIMEOUT&quot;, ChatProvider.Usage.unknown());</span>
+    }
+
+    static final class PinnedSSLSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+        private final TcpConnector tcpConnector;
+        private final String originalHost;
+        private final int targetPort;
+        private final InetAddress pinnedAddress;
+        private final int connectTimeoutMs;
+        private final int readTimeoutMs;
+        private final AtomicReference&lt;Socket&gt; activeSocket;
+
+        PinnedSSLSocketFactory(
+                SSLSocketFactory delegate,
+                TcpConnector tcpConnector,
+                String originalHost,
+                int targetPort,
+                InetAddress pinnedAddress,
+                int connectTimeoutMs,
+                int readTimeoutMs,
+<span class="fc" id="L263">                AtomicReference&lt;Socket&gt; activeSocket) {</span>
+<span class="fc" id="L264">            this.delegate = delegate;</span>
+<span class="fc" id="L265">            this.tcpConnector = tcpConnector;</span>
+<span class="fc" id="L266">            this.originalHost = originalHost;</span>
+<span class="fc" id="L267">            this.targetPort = targetPort;</span>
+<span class="fc" id="L268">            this.pinnedAddress = pinnedAddress;</span>
+<span class="fc" id="L269">            this.connectTimeoutMs = connectTimeoutMs;</span>
+<span class="fc" id="L270">            this.readTimeoutMs = readTimeoutMs;</span>
+<span class="fc" id="L271">            this.activeSocket = activeSocket;</span>
+<span class="fc" id="L272">        }</span>
+
+        private SSLSocket createPinnedSocket() throws IOException {
+<span class="fc" id="L275">            Socket tcp = tcpConnector.connect(pinnedAddress, targetPort, connectTimeoutMs);</span>
+<span class="fc" id="L276">            activeSocket.set(tcp);</span>
+            try {
+<span class="fc" id="L278">                tcp.setSoTimeout(readTimeoutMs);</span>
+<span class="fc" id="L279">                SSLSocket ssl =</span>
+<span class="fc" id="L280">                        (SSLSocket) delegate.createSocket(tcp, originalHost, targetPort, true);</span>
+<span class="fc" id="L281">                applyTlsVerification(ssl, originalHost);</span>
+<span class="fc" id="L282">                return new PreConnectedSSLSocket(ssl, originalHost);</span>
+<span class="nc" id="L283">            } catch (IOException | RuntimeException e) {</span>
+                try {
+<span class="nc" id="L285">                    tcp.close();</span>
+<span class="nc" id="L286">                } catch (IOException ignored) {</span>
+                    /* Best-effort close. */
+<span class="nc" id="L288">                }</span>
+<span class="nc" id="L289">                throw e;</span>
+            }
+        }
+
+        static void applyTlsVerification(SSLSocket socket, String originalHost) {
+<span class="fc" id="L294">            SSLParameters params = socket.getSSLParameters();</span>
+<span class="fc" id="L295">            params.setEndpointIdentificationAlgorithm(&quot;HTTPS&quot;);</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">            if (!OutboundEndpointGuard.isIpLiteral(originalHost)) {</span>
+                String sniHost =
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">                        originalHost.endsWith(&quot;.&quot;)</span>
+<span class="nc" id="L299">                                ? originalHost.substring(0, originalHost.length() - 1)</span>
+<span class="fc" id="L300">                                : originalHost;</span>
+<span class="fc" id="L301">                params.setServerNames(List.of(new SNIHostName(sniHost)));</span>
+            }
+<span class="fc" id="L303">            socket.setSSLParameters(params);</span>
+<span class="fc" id="L304">        }</span>
+
+        @Override
+        public String[] getDefaultCipherSuites() {
+<span class="nc" id="L308">            return delegate.getDefaultCipherSuites();</span>
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+<span class="nc" id="L313">            return delegate.getSupportedCipherSuites();</span>
+        }
+
+        @Override
+        public Socket createSocket() throws IOException {
+<span class="fc" id="L318">            return createPinnedSocket();</span>
+        }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose)
+                throws IOException {
+<span class="nc bnc" id="L324" title="All 4 branches missed.">            if (autoClose &amp;&amp; s != null) {</span>
+                try {
+<span class="nc" id="L326">                    s.close();</span>
+<span class="nc" id="L327">                } catch (IOException ignored) {</span>
+<span class="nc" id="L328">                }</span>
+            }
+<span class="nc" id="L330">            return createPinnedSocket();</span>
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) throws IOException {
+<span class="nc" id="L335">            return createPinnedSocket();</span>
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort)
+                throws IOException {
+<span class="nc" id="L341">            return createPinnedSocket();</span>
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+<span class="nc" id="L346">            return createPinnedSocket();</span>
+        }
+
+        @Override
+        public Socket createSocket(
+                InetAddress address, int port, InetAddress localAddress, int localPort)
+                throws IOException {
+<span class="nc" id="L353">            return createPinnedSocket();</span>
+        }
+    }
+
+    static final class PreConnectedSSLSocket extends SSLSocket {
+        private final SSLSocket delegate;
+        private final String originalHost;
+
+<span class="fc" id="L361">        PreConnectedSSLSocket(SSLSocket delegate, String originalHost) {</span>
+<span class="fc" id="L362">            this.delegate = delegate;</span>
+<span class="fc" id="L363">            this.originalHost = originalHost;</span>
+<span class="fc" id="L364">        }</span>
+
+        @Override
+        public void connect(SocketAddress endpoint) {
+            // Already connected directly to the validated pinned IP; ignore any re-resolved
+            // address.
+<span class="nc" id="L370">        }</span>
+
+        @Override
+        public void connect(SocketAddress endpoint, int timeout) {
+            // Already connected directly to the validated pinned IP; ignore any re-resolved
+            // address.
+<span class="fc" id="L376">        }</span>
+
+        @Override
+        public void setSSLParameters(SSLParameters params) {
+<span class="nc bnc" id="L380" title="All 2 branches missed.">            if (params != null) {</span>
+<span class="nc" id="L381">                params.setEndpointIdentificationAlgorithm(&quot;HTTPS&quot;);</span>
+<span class="nc bnc" id="L382" title="All 2 branches missed.">                if (!OutboundEndpointGuard.isIpLiteral(originalHost)) {</span>
+                    String sniHost =
+<span class="nc bnc" id="L384" title="All 2 branches missed.">                            originalHost.endsWith(&quot;.&quot;)</span>
+<span class="nc" id="L385">                                    ? originalHost.substring(0, originalHost.length() - 1)</span>
+<span class="nc" id="L386">                                    : originalHost;</span>
+<span class="nc" id="L387">                    params.setServerNames(List.of(new SNIHostName(sniHost)));</span>
+                }
+            }
+<span class="nc" id="L390">            delegate.setSSLParameters(params);</span>
+<span class="nc" id="L391">        }</span>
+
+        @Override
+        public SSLParameters getSSLParameters() {
+<span class="fc" id="L395">            return delegate.getSSLParameters();</span>
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+<span class="nc" id="L400">            return delegate.getSupportedCipherSuites();</span>
+        }
+
+        @Override
+        public String[] getEnabledCipherSuites() {
+<span class="nc" id="L405">            return delegate.getEnabledCipherSuites();</span>
+        }
+
+        @Override
+        public void setEnabledCipherSuites(String[] suites) {
+<span class="nc" id="L410">            delegate.setEnabledCipherSuites(suites);</span>
+<span class="nc" id="L411">        }</span>
+
+        @Override
+        public String[] getSupportedProtocols() {
+<span class="nc" id="L415">            return delegate.getSupportedProtocols();</span>
+        }
+
+        @Override
+        public String[] getEnabledProtocols() {
+<span class="nc" id="L420">            return delegate.getEnabledProtocols();</span>
+        }
+
+        @Override
+        public void setEnabledProtocols(String[] protocols) {
+<span class="nc" id="L425">            delegate.setEnabledProtocols(protocols);</span>
+<span class="nc" id="L426">        }</span>
+
+        @Override
+        public SSLSession getSession() {
+<span class="fc" id="L430">            return delegate.getSession();</span>
+        }
+
+        @Override
+        public SSLSession getHandshakeSession() {
+<span class="nc" id="L435">            return delegate.getHandshakeSession();</span>
+        }
+
+        @Override
+        public void addHandshakeCompletedListener(HandshakeCompletedListener listener) {
+<span class="fc" id="L440">            delegate.addHandshakeCompletedListener(listener);</span>
+<span class="fc" id="L441">        }</span>
+
+        @Override
+        public void removeHandshakeCompletedListener(HandshakeCompletedListener listener) {
+<span class="nc" id="L445">            delegate.removeHandshakeCompletedListener(listener);</span>
+<span class="nc" id="L446">        }</span>
+
+        @Override
+        public void startHandshake() throws IOException {
+<span class="fc" id="L450">            delegate.startHandshake();</span>
+<span class="fc" id="L451">        }</span>
+
+        @Override
+        public void setUseClientMode(boolean mode) {
+<span class="nc" id="L455">            delegate.setUseClientMode(mode);</span>
+<span class="nc" id="L456">        }</span>
+
+        @Override
+        public boolean getUseClientMode() {
+<span class="nc" id="L460">            return delegate.getUseClientMode();</span>
+        }
+
+        @Override
+        public void setNeedClientAuth(boolean need) {
+<span class="nc" id="L465">            delegate.setNeedClientAuth(need);</span>
+<span class="nc" id="L466">        }</span>
+
+        @Override
+        public boolean getNeedClientAuth() {
+<span class="nc" id="L470">            return delegate.getNeedClientAuth();</span>
+        }
+
+        @Override
+        public void setWantClientAuth(boolean want) {
+<span class="nc" id="L475">            delegate.setWantClientAuth(want);</span>
+<span class="nc" id="L476">        }</span>
+
+        @Override
+        public boolean getWantClientAuth() {
+<span class="nc" id="L480">            return delegate.getWantClientAuth();</span>
+        }
+
+        @Override
+        public void setEnableSessionCreation(boolean flag) {
+<span class="nc" id="L485">            delegate.setEnableSessionCreation(flag);</span>
+<span class="nc" id="L486">        }</span>
+
+        @Override
+        public boolean getEnableSessionCreation() {
+<span class="nc" id="L490">            return delegate.getEnableSessionCreation();</span>
+        }
+
+        @Override
+        public String getApplicationProtocol() {
+<span class="nc" id="L495">            return delegate.getApplicationProtocol();</span>
+        }
+
+        @Override
+        public String getHandshakeApplicationProtocol() {
+<span class="nc" id="L500">            return delegate.getHandshakeApplicationProtocol();</span>
+        }
+
+        @Override
+        public void bind(SocketAddress bindpoint) throws IOException {
+<span class="nc" id="L505">            delegate.bind(bindpoint);</span>
+<span class="nc" id="L506">        }</span>
+
+        @Override
+        public InetAddress getInetAddress() {
+<span class="nc" id="L510">            return delegate.getInetAddress();</span>
+        }
+
+        @Override
+        public InetAddress getLocalAddress() {
+<span class="nc" id="L515">            return delegate.getLocalAddress();</span>
+        }
+
+        @Override
+        public int getPort() {
+<span class="nc" id="L520">            return delegate.getPort();</span>
+        }
+
+        @Override
+        public int getLocalPort() {
+<span class="nc" id="L525">            return delegate.getLocalPort();</span>
+        }
+
+        @Override
+        public SocketAddress getRemoteSocketAddress() {
+<span class="nc" id="L530">            return delegate.getRemoteSocketAddress();</span>
+        }
+
+        @Override
+        public SocketAddress getLocalSocketAddress() {
+<span class="nc" id="L535">            return delegate.getLocalSocketAddress();</span>
+        }
+
+        @Override
+        public SocketChannel getChannel() {
+<span class="nc" id="L540">            return delegate.getChannel();</span>
+        }
+
+        @Override
+        public InputStream getInputStream() throws IOException {
+<span class="fc" id="L545">            return delegate.getInputStream();</span>
+        }
+
+        @Override
+        public OutputStream getOutputStream() throws IOException {
+<span class="fc" id="L550">            return delegate.getOutputStream();</span>
+        }
+
+        @Override
+        public void setTcpNoDelay(boolean on) throws SocketException {
+<span class="fc" id="L555">            delegate.setTcpNoDelay(on);</span>
+<span class="fc" id="L556">        }</span>
+
+        @Override
+        public boolean getTcpNoDelay() throws SocketException {
+<span class="nc" id="L560">            return delegate.getTcpNoDelay();</span>
+        }
+
+        @Override
+        public void setSoLinger(boolean on, int linger) throws SocketException {
+<span class="nc" id="L565">            delegate.setSoLinger(on, linger);</span>
+<span class="nc" id="L566">        }</span>
+
+        @Override
+        public int getSoLinger() throws SocketException {
+<span class="nc" id="L570">            return delegate.getSoLinger();</span>
+        }
+
+        @Override
+        public void sendUrgentData(int data) throws IOException {
+<span class="nc" id="L575">            delegate.sendUrgentData(data);</span>
+<span class="nc" id="L576">        }</span>
+
+        @Override
+        public void setOOBInline(boolean on) throws SocketException {
+<span class="nc" id="L580">            delegate.setOOBInline(on);</span>
+<span class="nc" id="L581">        }</span>
+
+        @Override
+        public boolean getOOBInline() throws SocketException {
+<span class="nc" id="L585">            return delegate.getOOBInline();</span>
+        }
+
+        @Override
+        public synchronized void setSoTimeout(int timeout) throws SocketException {
+<span class="fc" id="L590">            delegate.setSoTimeout(timeout);</span>
+<span class="fc" id="L591">        }</span>
+
+        @Override
+        public synchronized int getSoTimeout() throws SocketException {
+<span class="nc" id="L595">            return delegate.getSoTimeout();</span>
+        }
+
+        @Override
+        public synchronized void setSendBufferSize(int size) throws SocketException {
+<span class="nc" id="L600">            delegate.setSendBufferSize(size);</span>
+<span class="nc" id="L601">        }</span>
+
+        @Override
+        public synchronized int getSendBufferSize() throws SocketException {
+<span class="nc" id="L605">            return delegate.getSendBufferSize();</span>
+        }
+
+        @Override
+        public synchronized void setReceiveBufferSize(int size) throws SocketException {
+<span class="nc" id="L610">            delegate.setReceiveBufferSize(size);</span>
+<span class="nc" id="L611">        }</span>
+
+        @Override
+        public synchronized int getReceiveBufferSize() throws SocketException {
+<span class="nc" id="L615">            return delegate.getReceiveBufferSize();</span>
+        }
+
+        @Override
+        public void setKeepAlive(boolean on) throws SocketException {
+<span class="nc" id="L620">            delegate.setKeepAlive(on);</span>
+<span class="nc" id="L621">        }</span>
+
+        @Override
+        public boolean getKeepAlive() throws SocketException {
+<span class="nc" id="L625">            return delegate.getKeepAlive();</span>
+        }
+
+        @Override
+        public void setTrafficClass(int tc) throws SocketException {
+<span class="nc" id="L630">            delegate.setTrafficClass(tc);</span>
+<span class="nc" id="L631">        }</span>
+
+        @Override
+        public int getTrafficClass() throws SocketException {
+<span class="nc" id="L635">            return delegate.getTrafficClass();</span>
+        }
+
+        @Override
+        public void setReuseAddress(boolean on) throws SocketException {
+<span class="nc" id="L640">            delegate.setReuseAddress(on);</span>
+<span class="nc" id="L641">        }</span>
+
+        @Override
+        public boolean getReuseAddress() throws SocketException {
+<span class="nc" id="L645">            return delegate.getReuseAddress();</span>
+        }
+
+        @Override
+        public synchronized void close() throws IOException {
+<span class="fc" id="L650">            delegate.close();</span>
+<span class="fc" id="L651">        }</span>
+
+        @Override
+        public void shutdownInput() throws IOException {
+<span class="nc" id="L655">            delegate.shutdownInput();</span>
+<span class="nc" id="L656">        }</span>
+
+        @Override
+        public void shutdownOutput() throws IOException {
+<span class="nc" id="L660">            delegate.shutdownOutput();</span>
+<span class="nc" id="L661">        }</span>
+
+        @Override
+        public boolean isConnected() {
+<span class="nc" id="L665">            return delegate.isConnected();</span>
+        }
+
+        @Override
+        public boolean isBound() {
+<span class="nc" id="L670">            return delegate.isBound();</span>
+        }
+
+        @Override
+        public boolean isClosed() {
+<span class="nc" id="L675">            return delegate.isClosed();</span>
+        }
+
+        @Override
+        public boolean isInputShutdown() {
+<span class="nc" id="L680">            return delegate.isInputShutdown();</span>
+        }
+
+        @Override
+        public boolean isOutputShutdown() {
+<span class="nc" id="L685">            return delegate.isOutputShutdown();</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

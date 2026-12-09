@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImageUpload.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.service</a> &gt; <span class="el_source">ImageUpload.java</span></div><h1>ImageUpload.java</h1><pre class="source lang-java linenums">package com.cooklens.service;
+
+import com.cooklens.config.RequestGuard;
+import com.cooklens.exception.ApiFailure;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.util.Locale;
+import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
+import org.springframework.stereotype.Component;
+
+@Component
+<span class="fc" id="L12">public class ImageUpload {</span>
+<span class="fc" id="L13">    public record Image(byte[] bytes, String mime) {}</span>
+
+    public Image read(HttpServletRequest request) {
+<span class="pc bpc" id="L16" title="1 of 2 branches missed.">        if (request.getContentType() == null</span>
+<span class="fc" id="L17">                || !request.getContentType()</span>
+<span class="fc" id="L18">                        .split(&quot;;&quot;)[0]</span>
+<span class="fc" id="L19">                        .strip()</span>
+<span class="fc bfc" id="L20" title="All 2 branches covered.">                        .equalsIgnoreCase(&quot;multipart/form-data&quot;))</span>
+<span class="fc" id="L21">            throw new ApiFailure(415, &quot;UNSUPPORTED_MEDIA_TYPE&quot;);</span>
+        try {
+<span class="fc" id="L23">            var upload = new JakartaServletFileUpload&lt;&gt;();</span>
+<span class="fc" id="L24">            upload.setMaxSize(RequestGuard.MAX_UPLOAD);</span>
+<span class="fc" id="L25">            upload.setMaxPartHeaderSize(8192);</span>
+<span class="fc" id="L26">            var parts = upload.getItemIterator(request);</span>
+<span class="pc bpc" id="L27" title="1 of 2 branches missed.">            if (!parts.hasNext()) throw ApiFailure.invalid();</span>
+<span class="fc" id="L28">            var part = parts.next();</span>
+<span class="pc bpc" id="L29" title="2 of 4 branches missed.">            if (part.isFormField() || !&quot;file&quot;.equals(part.getFieldName()))</span>
+<span class="nc" id="L30">                throw ApiFailure.invalid();</span>
+            String mime =
+<span class="pc bpc" id="L32" title="1 of 2 branches missed.">                    part.getContentType() == null</span>
+<span class="nc" id="L33">                            ? &quot;&quot;</span>
+<span class="fc" id="L34">                            : part.getContentType().toLowerCase(Locale.ROOT);</span>
+<span class="pc bpc" id="L35" title="1 of 4 branches missed.">            if (!mime.equals(&quot;image/png&quot;) &amp;&amp; !mime.equals(&quot;image/jpeg&quot;))</span>
+<span class="fc" id="L36">                throw new ApiFailure(415, &quot;UNSUPPORTED_MEDIA_TYPE&quot;);</span>
+            byte[] image;
+<span class="fc" id="L38">            try (var stream = part.getInputStream()) {</span>
+<span class="fc" id="L39">                image = stream.readNBytes(RequestGuard.MAX_FILE + 1);</span>
+            }
+<span class="fc bfc" id="L41" title="All 2 branches covered.">            if (image.length &gt; RequestGuard.MAX_FILE) throw new ApiFailure(413, &quot;UPLOAD_TOO_LARGE&quot;);</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">            if (parts.hasNext()) throw ApiFailure.invalid();</span>
+<span class="fc" id="L43">            return new Image(image, mime);</span>
+<span class="nc" id="L44">        } catch (IOException e) {</span>
+<span class="nc" id="L45">            throw ApiFailure.invalid();</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

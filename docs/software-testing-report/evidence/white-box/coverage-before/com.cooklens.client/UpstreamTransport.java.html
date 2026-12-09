@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UpstreamTransport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">cooklens-backend</a> &gt; <a href="index.source.html" class="el_package">com.cooklens.client</a> &gt; <span class="el_source">UpstreamTransport.java</span></div><h1>UpstreamTransport.java</h1><pre class="source lang-java linenums">package com.cooklens.client;
+
+import com.cooklens.exception.ApiFailure;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.http.*;
+import java.nio.ByteBuffer;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.*;
+import java.util.concurrent.Flow;
+import org.springframework.stereotype.Component;
+
+@Component
+public class UpstreamTransport {
+    private final ObjectMapper mapper;
+<span class="fc" id="L19">    private final HttpClient http =</span>
+<span class="fc" id="L20">            HttpClient.newBuilder()</span>
+<span class="fc" id="L21">                    .connectTimeout(Duration.ofSeconds(2))</span>
+<span class="fc" id="L22">                    .followRedirects(HttpClient.Redirect.NEVER)</span>
+<span class="fc" id="L23">                    .build();</span>
+
+<span class="fc" id="L25">    public UpstreamTransport(ObjectMapper mapper) {</span>
+<span class="fc" id="L26">        this.mapper = mapper;</span>
+<span class="fc" id="L27">    }</span>
+
+    public URI endpoint(String base, String path) {
+<span class="fc" id="L30">        URI uri = URI.create(base);</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">        if (!List.of(&quot;http&quot;, &quot;https&quot;).contains(uri.getScheme())</span>
+<span class="pc bpc" id="L32" title="1 of 2 branches missed.">                || uri.getHost() == null</span>
+<span class="pc bpc" id="L33" title="1 of 2 branches missed.">                || uri.getUserInfo() != null</span>
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">                || uri.getQuery() != null</span>
+<span class="pc bpc" id="L35" title="1 of 2 branches missed.">                || uri.getFragment() != null</span>
+<span class="pc bpc" id="L36" title="1 of 4 branches missed.">                || !(uri.getPath().isEmpty() || uri.getPath().equals(&quot;/&quot;)))</span>
+<span class="nc" id="L37">            throw new IllegalArgumentException(&quot;Invalid internal service address&quot;);</span>
+<span class="fc" id="L38">        return URI.create(base.replaceAll(&quot;/$&quot;, &quot;&quot;) + path);</span>
+    }
+
+    public &lt;T&gt; CompletableFuture&lt;T&gt; async(HttpRequest request, Class&lt;T&gt; type) {
+<span class="fc" id="L42">        return async(request, type, Map.of());</span>
+    }
+
+    public &lt;T&gt; CompletableFuture&lt;T&gt; async(
+            HttpRequest request, Class&lt;T&gt; type, Map&lt;String, Integer&gt; extraErrors) {
+<span class="fc" id="L47">        var response = http.sendAsync(request, info -&gt; new LimitedBody());</span>
+<span class="fc" id="L48">        var result = response.thenApply(r -&gt; decode(r, type, extraErrors));</span>
+<span class="fc" id="L49">        result.whenComplete(</span>
+                (value, error) -&gt; {
+<span class="fc bfc" id="L51" title="All 2 branches covered.">                    if (result.isCancelled()) response.cancel(true);</span>
+<span class="fc" id="L52">                });</span>
+<span class="fc" id="L53">        return result;</span>
+    }
+
+    public &lt;T&gt; T call(HttpRequest request, Class&lt;T&gt; type, Duration budget) {
+<span class="fc" id="L57">        return call(request, type, budget, Map.of());</span>
+    }
+
+    public &lt;T&gt; T call(
+            HttpRequest request, Class&lt;T&gt; type, Duration budget, Map&lt;String, Integer&gt; extraErrors) {
+<span class="fc" id="L62">        var future = async(request, type, extraErrors);</span>
+        try {
+<span class="fc" id="L64">            return future.get(budget.toMillis(), TimeUnit.MILLISECONDS);</span>
+<span class="fc" id="L65">        } catch (TimeoutException e) {</span>
+<span class="fc" id="L66">            future.cancel(true);</span>
+<span class="fc" id="L67">            throw ApiFailure.timeout();</span>
+<span class="nc" id="L68">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L69">            future.cancel(true);</span>
+<span class="nc" id="L70">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L71">            throw ApiFailure.unavailable();</span>
+<span class="fc" id="L72">        } catch (ExecutionException e) {</span>
+<span class="fc" id="L73">            Throwable cause = e.getCause();</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">            while (cause instanceof CompletionException) cause = cause.getCause();</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">            if (cause instanceof ApiFailure failure) throw failure;</span>
+<span class="nc bnc" id="L76" title="All 2 branches missed.">            if (cause instanceof HttpConnectTimeoutException) throw ApiFailure.unavailable();</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">            if (cause instanceof HttpTimeoutException) throw ApiFailure.timeout();</span>
+<span class="nc" id="L78">            throw ApiFailure.unavailable();</span>
+        }
+    }
+
+    private &lt;T&gt; T decode(
+            HttpResponse&lt;byte[]&gt; response, Class&lt;T&gt; type, Map&lt;String, Integer&gt; extraErrors) {
+        try {
+<span class="fc" id="L85">            if (!response.headers()</span>
+<span class="fc" id="L86">                    .firstValue(&quot;content-type&quot;)</span>
+<span class="fc" id="L87">                    .orElse(&quot;&quot;)</span>
+<span class="fc" id="L88">                    .split(&quot;;&quot;)[0]</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">                    .equalsIgnoreCase(&quot;application/json&quot;)) throw ApiFailure.unavailable();</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">            if (response.statusCode() != 200) {</span>
+<span class="fc" id="L91">                var code = mapper.readTree(response.body()).path(&quot;code&quot;).asText();</span>
+<span class="fc" id="L92">                int expected =</span>
+<span class="fc" id="L93">                        extraErrors.getOrDefault(</span>
+                                code,
+<span class="pc bpc" id="L95" title="4 of 8 branches missed.">                                switch (code) {</span>
+<span class="fc" id="L96">                                    case &quot;INVALID_IMAGE&quot; -&gt; 400;</span>
+<span class="nc" id="L97">                                    case &quot;UPLOAD_TOO_LARGE&quot; -&gt; 413;</span>
+<span class="nc" id="L98">                                    case &quot;UNSUPPORTED_MEDIA_TYPE&quot; -&gt; 415;</span>
+<span class="nc" id="L99">                                    case &quot;VALIDATION_ERROR&quot;, &quot;INVALID_DISH&quot; -&gt; 422;</span>
+<span class="fc" id="L100">                                    case &quot;RECIPE_NOT_FOUND&quot; -&gt; 404;</span>
+<span class="fc" id="L101">                                    case &quot;DEPENDENCY_NOT_READY&quot;, &quot;SERVICE_BUSY&quot; -&gt; 503;</span>
+<span class="nc" id="L102">                                    case &quot;DEPENDENCY_TIMEOUT&quot; -&gt; 504;</span>
+<span class="fc" id="L103">                                    default -&gt; -1;</span>
+                                });
+<span class="fc bfc" id="L105" title="All 2 branches covered.">                if (expected == response.statusCode()) throw new ApiFailure(expected, code);</span>
+<span class="fc" id="L106">                throw ApiFailure.unavailable();</span>
+            }
+<span class="fc" id="L108">            var reader = mapper.readerFor(type);</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (type != com.cooklens.dto.ApiModels.DependencyState.class)</span>
+<span class="fc" id="L110">                reader =</span>
+<span class="fc" id="L111">                        reader.with(</span>
+                                com.fasterxml.jackson.databind.DeserializationFeature
+                                        .FAIL_ON_MISSING_CREATOR_PROPERTIES);
+<span class="fc" id="L114">            T value = reader.readValue(response.body());</span>
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">            if (value == null) throw ApiFailure.unavailable();</span>
+<span class="fc" id="L116">            return value;</span>
+<span class="fc" id="L117">        } catch (java.io.IOException | IllegalArgumentException e) {</span>
+<span class="fc" id="L118">            throw ApiFailure.unavailable();</span>
+        }
+    }
+
+    // Bound provider responses before JSON parsing, including chunked responses.
+<span class="fc" id="L123">    static class LimitedBody implements HttpResponse.BodySubscriber&lt;byte[]&gt; {</span>
+<span class="fc" id="L124">        private final CompletableFuture&lt;byte[]&gt; body = new CompletableFuture&lt;&gt;();</span>
+<span class="fc" id="L125">        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();</span>
+        private Flow.Subscription subscription;
+
+        public CompletionStage&lt;byte[]&gt; getBody() {
+<span class="fc" id="L129">            return body;</span>
+        }
+
+        public void onSubscribe(Flow.Subscription value) {
+<span class="fc" id="L133">            subscription = value;</span>
+<span class="fc" id="L134">            value.request(1);</span>
+<span class="fc" id="L135">        }</span>
+
+        public void onNext(List&lt;ByteBuffer&gt; chunks) {
+<span class="fc bfc" id="L138" title="All 2 branches covered.">            for (var chunk : chunks) {</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">                if (bytes.size() + chunk.remaining() &gt; 1024 * 1024) {</span>
+<span class="fc" id="L140">                    subscription.cancel();</span>
+<span class="fc" id="L141">                    body.completeExceptionally(ApiFailure.unavailable());</span>
+<span class="fc" id="L142">                    return;</span>
+                }
+<span class="fc" id="L144">                byte[] part = new byte[chunk.remaining()];</span>
+<span class="fc" id="L145">                chunk.get(part);</span>
+<span class="fc" id="L146">                bytes.writeBytes(part);</span>
+<span class="fc" id="L147">            }</span>
+<span class="fc" id="L148">            subscription.request(1);</span>
+<span class="fc" id="L149">        }</span>
+
+        public void onError(Throwable error) {
+<span class="fc" id="L152">            body.completeExceptionally(error);</span>
+<span class="fc" id="L153">        }</span>
+
+        public void onComplete() {
+<span class="fc" id="L156">            body.complete(bytes.toByteArray());</span>
+<span class="fc" id="L157">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
